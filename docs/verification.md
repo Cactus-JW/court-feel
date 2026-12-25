@@ -248,6 +248,10 @@ Ask these in order and stop at the first yes.
   `#private` field is not in the snapshot and raises nothing (below), and a
   weak one only the app reaches, through the drawn bodies, fails in the
   browser, not in Node.
+  A snapshot goes on from the last one, and all through a Mini Rally each is
+  held to be exactly what one taken afresh would be. It does not go into a
+  frozen object (the pose tables of `src/character/`, which are made whole):
+  that nobody writes to what is inside one rests on review.
 - **Property tests** (`tests/properties.test.ts`). A fact that must hold for
   every input, tried on hundreds of seeded ones. They are for the bugs nobody
   wrote a case for. The inputs are seeded, so the tests are as repeatable as any
