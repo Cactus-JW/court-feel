@@ -3,6 +3,7 @@ import { dimsFor, type RigDims } from '../game/proportions';
 import { DIGITS, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath, type Digit } from './hand';
 import { makeBodyMaterial, type BodyMaterial } from './bodyMaterial';
 import { makeKitTexture } from './kitTexture';
+import { Joint } from './joint';
 import { sculptBody } from './sculpt';
 
 /**
@@ -109,7 +110,7 @@ export function buildRig(H: number, kit: Kit): Rig {
   const d = dimsFor(H);
   const bones = {} as Record<BoneName, THREE.Bone>;
   const mk = (name: BoneName, parent: THREE.Bone | null, x: number, y: number, z: number) => {
-    const bn = new THREE.Bone();
+    const bn = new Joint(name.startsWith('fingers') || name === 'thumbL' || name === 'thumbR');
     bn.name = name;
     bn.position.set(x, y, z);
     if (parent) parent.add(bn);
@@ -151,6 +152,8 @@ export function buildRig(H: number, kit: Kit): Rig {
   const mesh = new THREE.SkinnedMesh(geo, material);
   const skeleton = new THREE.Skeleton(BONE_ORDER.map((n) => bones[n]));
   mesh.add(hips);
+  // (there is nothing to draw on a bone: three would go through all of them for it, in every pass)
+  hips.visible = false;
   hips.updateMatrixWorld(true);
   mesh.bind(skeleton);
   mesh.castShadow = true;
