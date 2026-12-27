@@ -1,5 +1,5 @@
 import { CONTACT, COURT } from '../config';
-import { clamp, clamp01, lerp } from '../core/mathx';
+import { clamp, clamp01, lerp, wrapAngle, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import type { Athlete } from './athlete';
 
@@ -31,10 +31,13 @@ export interface Joust {
   far?: boolean;
 }
 
-/** the ball is where a player in the air can get a joust's hands to it */
+/** the ball is where a player in the air can get a joust's hands to it: near enough, and not round behind them (`CONTACT.joust.turn`) */
 export function inJoustReach(a: Athlete, at: { x: number; y: number; z: number }, feet: V3 = a.pos): boolean {
   const J = CONTACT.joust;
   const up = at.y - feet.y;
+  const dx = at.x - feet.x;
+  const dz = at.z - feet.z;
+  if (Math.hypot(dx, dz) > J.overhead && Math.abs(wrapAngle(yawFromDir(dx, dz) - a.yaw)) > J.turn) return false;
   return (
     Math.abs(at.x - feet.x) < J.side &&
     (feet.z - at.z) * a.side < J.ahead &&

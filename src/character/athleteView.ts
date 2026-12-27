@@ -412,6 +412,9 @@ export class AthleteView {
   private snapArms = false;
   /** how far each hand is on its way to a tip the block hits down */
   private readonly slamW = [0, 0];
+  /** 0..1: a joust's hands are up in front of the body, with no ball there (`Action.open`), and not on their way to one */
+  private joustOpen = 0;
+  private joustFor: Action | null = null;
   onFootstep: ((a: Athlete, speed: number) => void) | null = null;
   /** height of the net's top edge (the game keeps it current): hands stay off the net below it */
   netTop: number = COURT.netHeightMen;
@@ -2087,6 +2090,7 @@ export class AthleteView {
     const tSinceLand = tr - this.landT;
     // the set's window, once for both arms (before either shoulder shrugs)
     if (this.sm.on) this.setWindow(this.setWin);
+    this.joustAims(act, dt);
 
     // a forearm pass on the feet: the platform, once for both arms (passMotion.ts)
     const pm = this.pm;
@@ -2756,7 +2760,7 @@ export class AthleteView {
       // (but for an arm that was out for balance, the ball to be set with the other one: it comes in as an arm does)
       const whips =
         (plays && rate >= 80 && !this.hit.lets && !act?.joust) ||
-        (joust >= 1 && !act?.resolved) ||
+        (joust >= 1 && !act?.resolved && this.joustOpen === 0) ||
         slam >= 1 ||
         this.snapArms ||
         this.hideHead ||
@@ -3262,6 +3266,13 @@ export class AthleteView {
     return out;
   }
 
+  /** a joust's hands on their way between the front of the body and a ball that turned out to be theirs, `CHARACTER.joust.up` s at the least */
+  private joustAims(act: Action | null, dt: number): void {
+    const to = act?.joust && act.open ? 1 : 0;
+    this.joustOpen = act === this.joustFor ? approach(this.joustOpen, to, dt / CHARACTER.joust.up) : to;
+    this.joustFor = act;
+  }
+
   /**
    * A hand of a joust, or of the blocker across from one: where its wrist goes (`out`), with `_handFore` and `_handPalm`, and
    * how much of the way there it is (0..1). It lies on the ball the simulation holds (docs/adr/0008: nothing goes back)
@@ -3284,12 +3295,17 @@ export class AthleteView {
     const u = tr < from ? 0 : gone >= 0 ? 1 : smoothstep(J.turn[0], J.turn[1], (tr - from) / CONTACT.joust.hold[1]);
     const to = lifted ? J.carry : form === 'swipe' && act.won ? J.sweep : act.won ? J.over : J.back;
     const inner = -Math.sign(out.x);
-    const back = a.side;
+    // the way back from the net; with no ball there, from the way they face
+    this.bodyToWorld(0, 0, -1, _n3);
+    const open = smooth01(this.joustOpen);
+    const back = lerp(a.side, _n3.z, open);
+    const aside = _n3.x * open;
     // (carried: the palm is under it from the start)
     const k = lifted && tr >= from ? 1 : u;
     this.bodyToWorld(form === 'two' ? s * J.out : 0, 0, 0, _n1);
     _n1.x += form === 'swipe' && act.won ? inner * J.sweep.in * k : 0;
     _n1.y = lerp(J.under.y, to.y, k);
+    _n1.x += aside * lerp(J.under.z, to.z, k);
     _n1.z += back * lerp(J.under.z, to.z, k);
     _n1.normalize();
     // the fingers up, and ahead over the ball as the hand turns over it

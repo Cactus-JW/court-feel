@@ -101,6 +101,8 @@ export interface Action {
   shot?: SoftShot;
   /** both buttons: a joust, and how the hands go to it (src/game/joust.ts) */
   joust?: JoustForm;
+  /** ...with no ball in reach of the hands so far: they are up in front of the body (`CONTACT.joust.open`) */
+  open?: boolean;
   /** a joust: when both players had the ball (-1: it never came to that), and whether this one won it */
   heldT?: number;
   won?: boolean;

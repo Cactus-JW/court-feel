@@ -682,6 +682,10 @@ export const CONTACT = {
    * (from within `near` m of the sideline, for a look `look` times more along the net than over it),
    * or squeezed `up` when it is as good as even (`squeeze`); from `strong` m/s it is a Perfect one. `carry`: a ball too far off the net goes
    * with the hands at `speed` m/s for `time` s, then drops into the net `under` m below the tape.
+   * Nobody plays a ball round behind them: the hands go up to `turn` rad off the way the body faces (100 degrees: a setter side on to
+   * the net still pushes with the near hand), unless it is as good as over the head (within `overhead` m of the feet). With no ball
+   * they get to, they go up in front of the body, as if for one `open.ahead` m ahead and `open.under` m under the standing reach. (They went to the ball
+   * wherever it was: MatusGib, 2026-12-27, "when serving it is 180 deg back".)
    */
   joust: {
     net: 0.35,
@@ -689,6 +693,9 @@ export const CONTACT = {
     side: 0.65,
     ahead: 0.95,
     behind: 0.2,
+    turn: 1.75,
+    overhead: 0.2,
+    open: { ahead: 0.4, under: 0.05 },
     low: 0.78,
     over: 0.08,
     fast: 8,

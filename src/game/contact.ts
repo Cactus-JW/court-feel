@@ -48,6 +48,8 @@ import {
 /** a moment too short to matter (s): two times this close are the same step */
 const EPS = 1e-6;
 
+/** touches that send the ball to the other team */
+const SENT_OVER: ReadonlySet<TouchKind> = new Set<TouchKind>(['serve', 'spike', 'tip']);
 export interface ContactEvent {
   athlete: Athlete;
   kind: TouchKind;
@@ -597,7 +599,8 @@ export class ContactSystem {
   canJoust(a: Athlete): boolean {
     const { ball } = this.host;
     if (a.state !== 'air' || !ball.inPlay || this.joust || this.serving === a) return false;
-    if (ball.lastTouch?.side === a.side) return true;
+    // (one we have sent over, our serve or our attack, is theirs to play)
+    if (ball.lastTouch?.side === a.side) return !SENT_OVER.has(ball.lastTouch.kind);
     // (a block has their tip to hit down, not to push: `startSlam`)
     if (a.action?.kind === 'block' && ball.lastTouch?.kind === 'tip') return false;
     return ball.speed() < CONTACT.joust.fast && !!this.joustAt(a)?.onNet;
@@ -620,12 +623,23 @@ export class ContactSystem {
     // (already within reach: how long ago it came down to the hands)
     if (to)
       act.idealT = to.t > t ? to.t : t - clamp((a.pos.y + a.standReach - to.at.y) / Math.max(1, -h.ball.vel.y), 0, TIMING.contactLookahead);
-    const at = to?.at ?? h.ball.pos;
-    act.contactPoint.set(at.x, at.y, at.z);
+    this.joustHands(a, act, to);
     return act;
   }
 
   /** the hands went up for our own ball and met nothing: a miss, told once, if it is in play and no team-mate has hit it over since */
+  /** where a joust's hands go: to the ball they get to, or up in front of the body (`CONTACT.joust.open`) */
+  private joustHands(a: Athlete, act: Action, to: { at: V3 } | null): void {
+    act.open = !to;
+    if (to) {
+      act.contactPoint.set(to.at.x, to.at.y, to.at.z);
+      return;
+    }
+    const O = CONTACT.joust.open;
+    const f = dirFromYaw(a.yaw, _f);
+    act.contactPoint.set(a.pos.x + f.x * O.ahead, a.pos.y + a.standReach - O.under, a.pos.z + f.z * O.ahead);
+  }
+
   private missJoust(a: Athlete, act: Action): void {
     const { ball } = this.host;
     const { lastTouch } = ball;
@@ -660,13 +674,13 @@ export class ContactSystem {
       return;
     }
     if (act.miss) return;
-    const to = this.joustAt(a);
+    const to = act.miss ? null : this.joustAt(a);
+    this.joustHands(a, act, to);
     // (nor will it: it has dropped past the hands. Told now, as it may be on the floor before they are)
     if (!to && h.ball.vel.y < 0 && h.ball.pos.y < a.pos.y + a.standReach) this.missJoust(a, act);
     if (!to || this.joust || h.ball.speed() > CONTACT.joust.fast) return;
     if (act.idealT < 0) act.idealT = to.t;
     act.contactT = Math.max(to.t, act.t0 + TIMING.joustArm);
-    act.contactPoint.set(to.at.x, to.at.y, to.at.z);
     if (t + EPS < act.contactT) return;
     const lt = h.ball.lastTouch;
     if (lt?.athlete === a && t - lt.t < 1) return;
