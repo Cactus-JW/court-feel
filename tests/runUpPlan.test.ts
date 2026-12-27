@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PLAYER, SIM } from '../src/config';
-import { planToPoint, simulateApproach, type ApproachPlan, type RunShape } from '../src/game/approach';
+import { planToPoint, predictJump, simulateApproach, type ApproachPlan, type RunShape } from '../src/game/approach';
 import { Athlete } from '../src/game/athlete';
 
 /** an outside hitter `x`, `z` on their half, still moving at `vx`, `vz` */
@@ -106,6 +106,27 @@ describe('planning a run-up tries many starts and stands through the wait before
     const a = new Athlete('OH', 1);
     const noted = ['pos', 'prevPos', 'vel', ...Object.keys(a.standing().rest)];
     expect(Object.keys(a).sort()).toEqual([...noted, ...UNWRITTEN].sort());
+  });
+
+  it('a jump looked ahead of is the jump that is made: the plant, the turn in it and the top', () => {
+    for (const turned of [0.5, -1.2, 2.6])
+      for (const at of [1, 20, 45, 60]) {
+        const a = hitter(-3, 3, -1, -5);
+        a.cmd.faceYaw = turned;
+        a.jumpPress();
+        const release = 0.3;
+        const step = (i: number) => {
+          if (a.state === 'load' && i / SIM.hz >= release - 1e-9) a.jumpRelease();
+          a.step(1 / SIM.hz, (i + 1) / SIM.hz);
+        };
+        for (let i = 0; i < at; i++) step(i);
+        const seen = predictJump(a, at / SIM.hz, release)!;
+        let i = at;
+        while (a.state === 'load' || a.vel.y > 0) step(i++);
+        expect(seen.t).toBeCloseTo(i / SIM.hz, 9);
+        const met = a.idealContact(new THREE.Vector3());
+        expect(seen.contact.distanceTo(met), `turned ${turned}, seen after ${at} steps`).toBeLessThan(1e-9);
+      }
   });
 
   describe('the work', () => {

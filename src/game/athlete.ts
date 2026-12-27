@@ -431,6 +431,11 @@ export class Athlete {
     Object.assign(this, b.rest);
   }
 
+  /** in a jump: its plant, or off the floor */
+  get jumping(): boolean {
+    return this.state === 'load' || this.state === 'air';
+  }
+
   /** running on the floor, or sliding along it in a dive: a body that can go under the net */
   get canDuck(): boolean {
     return this.state === 'ground' || this.state === 'land' || this.state === 'dive';
@@ -668,33 +673,7 @@ export class Athlete {
     const st = this.stats;
     const cmd = this.cmd;
 
-    // ---- facing (in the air the body barely rotates: the arm aims, not the hips; a dive keeps its line)
-    if (this.state === 'hurdle') {
-      // over the boards the body goes the way it is going, whatever it was facing
-      const want = yawFromDir(this.hurdleDir.x, this.hurdleDir.z);
-      this.yaw = wrapAngle(angleLerp(this.yaw, want, damp(PLAYER.bodyTurnRate, dt)));
-    } else if (this.state !== 'dive' && cmd.faceYaw !== null && Number.isFinite(cmd.faceYaw)) {
-      let want = cmd.faceYaw;
-      let rate = PLAYER.bodyTurnRate;
-      if (this.state === 'air') {
-        const d = clamp(wrapAngle(want - this.takeoffYaw), -PLAYER.airTurnMax, PLAYER.airTurnMax);
-        want = this.takeoffYaw + d;
-        rate = PLAYER.airTurnRate;
-      }
-      let turn = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)) - this.yaw);
-      // (an AI body pivots no faster than a player does: no spin on a sudden change of facing. A
-      // block's plant is not a pivot: a blocker running along the net squares its hips as it takes
-      // off, the last step of a swing block, at the body's own rate. With the cap on it a late
-      // middle left the floor still turned along the net: all-AI, 15% of blockers more than 0.35 rad
-      // off square at the hit, against 2% without the cap)
-      const plant = this.state === 'load' && this.action?.kind === 'block';
-      if (!this.isUser && this.state !== 'air' && !plant) {
-        // (nor does one still on a pass: the hips open with the first step)
-        const most = PLAYER.bodyTurnMax * dt * this.outOfPass(time);
-        turn = clamp(turn, -most, most);
-      }
-      this.yaw = wrapAngle(this.yaw + turn);
-    }
+    this.turn(dt, time);
 
     // ---- horizontal movement
     if (this.state === 'ground' || this.state === 'land') {
@@ -740,19 +719,7 @@ export class Athlete {
         this.runDone();
       }
     } else if (this.state === 'load') {
-      this.loadT += dt;
-      // plant: brake hard down to the carried fraction of approach speed
-      const target = this.loadApproach * this.plantCarry;
-      const sp = speed;
-      if (sp > target) {
-        const even = this.plantEven ? (this.loadApproach - target) / PLAYER.loadMax : PLAYER.plantBrake;
-        const ns = Math.max(target, sp - (this.through?.brake ?? even) * dt);
-        const k = sp > 1e-5 ? ns / sp : 0;
-        this.vel.x *= k;
-        this.vel.z *= k;
-      }
-      const ready = this.loadT >= PLAYER.loadMin;
-      if ((this.loadRelease && ready) || this.loadT >= PLAYER.loadMax) this.takeoff();
+      this.plant(dt, speed);
     } else if (this.state === 'dive') {
       // hands-first to the floor and along it: the slide brakes to a stop, then the player gets up
       // (or stops where the body meets the boards or a post: `keepDiverClear`)
@@ -777,23 +744,7 @@ export class Athlete {
 
     // ---- vertical
     if (this.state === 'air') {
-      this.airT += dt;
-      this.vel.y -= Athlete.gravityAt(this.vel.y) * dt;
-      this.pos.y += this.vel.y * dt;
-      if (this.pos.y > this.peakY) this.peakY = this.pos.y;
-      if (this.pos.y <= 0 && this.vel.y < 0) {
-        this.landImpact = -this.vel.y;
-        this.pos.y = 0;
-        this.vel.y = 0;
-        this.state = 'land';
-        this.stateT = 0;
-        // absorb some horizontal speed on landing
-        const kept = this.through?.land ?? 0.45;
-        this.vel.x *= kept;
-        this.vel.z *= kept;
-        this.airNudge.set(0, 0, 0);
-        this.onLand?.(this, this.landImpact);
-      }
+      this.fly(dt);
     } else if (this.state === 'hurdle') {
       // over the boards: a running stride, landed on the lead foot and run out of
       this.vel.y -= Athlete.gravityAt(this.vel.y) * dt;
@@ -830,6 +781,89 @@ export class Athlete {
     }
     const sprintTarget = cmd.sprint && sp > 2.5 ? clamp01(sp / st.approachSpeed) : 0;
     this.sprint = lerp(this.sprint, this.state === 'air' || this.state === 'load' ? this.sprint : sprintTarget, damp(5, dt));
+  }
+
+  /** a step's turning (in the air the body barely rotates: the arm aims, not the hips; a dive keeps its line) */
+  turn(dt: number, time: number): void {
+    const cmd = this.cmd;
+    if (this.state === 'hurdle') {
+      // over the boards the body goes the way it is going, whatever it was facing
+      const want = yawFromDir(this.hurdleDir.x, this.hurdleDir.z);
+      this.yaw = wrapAngle(angleLerp(this.yaw, want, damp(PLAYER.bodyTurnRate, dt)));
+    } else if (this.state !== 'dive' && cmd.faceYaw !== null && Number.isFinite(cmd.faceYaw)) {
+      let want = cmd.faceYaw;
+      let rate = PLAYER.bodyTurnRate;
+      if (this.state === 'air') {
+        const d = clamp(wrapAngle(want - this.takeoffYaw), -PLAYER.airTurnMax, PLAYER.airTurnMax);
+        want = this.takeoffYaw + d;
+        rate = PLAYER.airTurnRate;
+      }
+      let turn = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)) - this.yaw);
+      // (an AI body pivots no faster than a player does: no spin on a sudden change of facing. A
+      // block's plant is not a pivot: a blocker running along the net squares its hips as it takes
+      // off, the last step of a swing block, at the body's own rate. With the cap on it a late
+      // middle left the floor still turned along the net: all-AI, 15% of blockers more than 0.35 rad
+      // off square at the hit, against 2% without the cap)
+      const plant = this.state === 'load' && this.action?.kind === 'block';
+      if (!this.isUser && this.state !== 'air' && !plant) {
+        // (nor does one still on a pass: the hips open with the first step)
+        const most = PLAYER.bodyTurnMax * dt * this.outOfPass(time);
+        turn = clamp(turn, -most, most);
+      }
+      this.yaw = wrapAngle(this.yaw + turn);
+    }
+  }
+
+  /** a step of a jump's plant, coming in at `speed` */
+  private plant(dt: number, speed: number): void {
+    this.loadT += dt;
+    // plant: brake hard down to the carried fraction of approach speed
+    const target = this.loadApproach * this.plantCarry;
+    const sp = speed;
+    if (sp > target) {
+      const even = this.plantEven ? (this.loadApproach - target) / PLAYER.loadMax : PLAYER.plantBrake;
+      const ns = Math.max(target, sp - (this.through?.brake ?? even) * dt);
+      const k = sp > 1e-5 ? ns / sp : 0;
+      this.vel.x *= k;
+      this.vel.z *= k;
+    }
+    const ready = this.loadT >= PLAYER.loadMin;
+    if ((this.loadRelease && ready) || this.loadT >= PLAYER.loadMax) this.takeoff();
+  }
+
+  /** a step of a jump's rise and fall */
+  private fly(dt: number): void {
+    this.airT += dt;
+    this.vel.y -= Athlete.gravityAt(this.vel.y) * dt;
+    this.pos.y += this.vel.y * dt;
+    if (this.pos.y > this.peakY) this.peakY = this.pos.y;
+    if (this.pos.y <= 0 && this.vel.y < 0) {
+      this.landImpact = -this.vel.y;
+      this.pos.y = 0;
+      this.vel.y = 0;
+      this.state = 'land';
+      this.stateT = 0;
+      // absorb some horizontal speed on landing
+      const kept = this.through?.land ?? 0.45;
+      this.vel.x *= kept;
+      this.vel.z *= kept;
+      this.airNudge.set(0, 0, 0);
+      this.onLand?.(this, this.landImpact);
+    }
+  }
+
+  /**
+   * One step of a plant or a jump nothing more is asked of: where it takes the body, as `step` does,
+   * and not how the body turns (`turn`), bends or runs on the way. A run-up is planned from many of them.
+   */
+  carryOn(dt: number): void {
+    this.prevPos.copy(this.pos);
+    if (this.state === 'load') this.plant(dt, this.speed);
+    if (this.state === 'air') this.fly(dt);
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    keepToNet(this);
+    this.keepToBoards();
   }
 
   /**
