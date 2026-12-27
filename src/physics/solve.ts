@@ -8,6 +8,8 @@ import { hypot2, hypot3 } from './hypot';
  * real simulation decide whether the net gets in the way.
  */
 const H = 1 / 240;
+/** how many times the range of angles is halved for the one that lands on the target */
+const HALVINGS = 26;
 /** what a full step leaves of the spin */
 const DECAY = Math.exp(-H / BALL.spinDecayTime);
 const tmp: BallState = makeBall();
@@ -127,39 +129,61 @@ export function flyFor(p0: V3, v0: V3, w0: V3, T: number, out: V3): number {
 export interface ShotFan {
   /** elevations (rad), increasing */
   angles: number[];
-  /** horizontal distance to the floor (ball at radius height) for each */
-  range: number[];
-  /** each flight every `dt`: horizontal distance and height, until it comes down to the floor */
+  /** each flight every `dt`: horizontal distance, and height over where it was struck */
   paths: { s: number[]; y: number[] }[];
   dt: number;
 }
 
+/** the fans made so far, by how fast, with how much spin and from how high at most: the ones a game needs are a hitter's or two */
+const fans = new Map<string, ShotFan>();
+
 /**
- * A fixed-speed topspin shot struck from height `y0`, at `n` elevations from `minAngle` to
+ * A fixed-speed topspin shot struck from height `y0` or lower, at `n` elevations from `minAngle` to
  * `maxAngle`: each flight in its own vertical plane (drag and the topspin's Magnus force stay
- * in it), so one fan serves every direction. For planners that weigh many targets at one
+ * in it), so one fan serves every direction, and every height it is struck from (`fanRange`: from
+ * lower down it is the same flight, and meets the floor sooner). For planners that weigh many targets at one
  * speed: look the elevation up by range instead of solving each target.
  */
 export function shotFan(y0: number, speed: number, spinRate: number, n = 80, minAngle = -1.35, maxAngle = 0.62): ShotFan {
-  const fan: ShotFan = { angles: [], range: [], paths: [], dt: H };
-  const p0 = { x: 0, y: y0, z: 0 };
+  const drop = R - Math.ceil(y0);
+  const key = [speed, spinRate, drop, n, minAngle, maxAngle].join();
+  const known = fans.get(key);
+  if (known) return known;
+  const fan: ShotFan = { angles: [], paths: [], dt: H };
+  const p0 = { x: 0, y: 0, z: 0 };
   const w0 = { x: spinRate, y: 0, z: 0 };
   for (let i = 0; i < n; i++) {
     const th = minAngle + ((maxAngle - minAngle) * i) / (n - 1);
     const s = launch(p0, { x: 0, y: Math.sin(th) * speed, z: Math.cos(th) * speed }, w0);
-    const path = { s: [0], y: [y0] };
+    const path = { s: [0], y: [0] };
     let t = 0;
-    while (s.p.y > R && t < 4) {
+    while (s.p.y > drop && t < 4) {
       freeStep(s, H);
       t += H;
       path.s.push(s.p.z);
       path.y.push(s.p.y);
     }
     fan.angles.push(th);
-    fan.range.push(s.p.z);
     fan.paths.push(path);
   }
+  if (fans.size >= n) fans.clear();
+  fans.set(key, fan);
   return fan;
+}
+
+/** how far each flight of the fan goes, struck from `y0`: to the first of its steps with the ball down on the floor (at radius height) */
+export function fanRange(fan: ShotFan, y0: number): number[] {
+  return fan.paths.map(({ s, y }) => {
+    // (on its way down it only gets lower: found by halving)
+    let up = 0;
+    let down = y.length - 1;
+    while (down - up > 1) {
+      const mid = (up + down) >> 1;
+      if (y0 + y[mid] > R) up = mid;
+      else down = mid;
+    }
+    return s[down];
+  });
 }
 
 /**
@@ -249,7 +273,8 @@ export function solveApex(p0: V3, target: V3, apexY: number, w0: V3, out: V3): {
 /**
  * Fixed-speed shot (spike/serve): find the elevation angle so the ball lands
  * at the target floor point. Returns the velocity into `out` and the landing
- * point into `land`. If the target is out of range the closest angle is used.
+ * point into `land`. If the target is out of range the closest angle is used. `near`: two angles it
+ * is known to be between, to look there first (for a hit hard enough that a higher angle goes further).
  */
 export function solveSpeedToFloor(
   p0: V3,
@@ -262,6 +287,7 @@ export function solveSpeedToFloor(
   land: V3,
   minAngle = -1.35,
   maxAngle = 0.62,
+  near?: [number, number],
 ): number {
   const dx = targetX - p0.x;
   const dz = targetZ - p0.z;
@@ -279,21 +305,55 @@ export function solveSpeedToFloor(
     flyUntilY(p0, out, w, R, land, 5);
     return (land.x - p0.x) * ux + (land.z - p0.z) * uz;
   };
-  let lo = minAngle;
-  let hi = maxAngle;
-  if (rangeAt(lo) >= dist) {
-    rangeAt(lo);
-    return lo;
+  // Where it lands on the target: where the line between the two ends says, an end that has not moved twice running
+  // counting for half (the Illinois method)
+  let [a, b] = near ?? [minAngle, maxAngle];
+  let short = rangeAt(a) - dist;
+  let long = rangeAt(b) - dist;
+  if (near && (short >= 0 || long <= 0)) {
+    [a, b] = [minAngle, maxAngle];
+    short = rangeAt(a) - dist;
+    long = rangeAt(b) - dist;
   }
-  if (rangeAt(hi) <= dist) {
-    rangeAt(hi);
-    return hi;
+  if (short >= 0) {
+    rangeAt(a);
+    return a;
   }
-  for (let i = 0; i < 26; i++) {
-    const mid = (lo + hi) / 2;
-    if (rangeAt(mid) < dist) lo = mid;
-    else hi = mid;
+  if (long <= 0) return b;
+  // (each step is far smaller than the one before it: after one within the span below, it is there)
+  const span = (maxAngle - minAngle) / 2 ** HALVINGS;
+  let on = b;
+  for (let step = Infinity, kept = 0, n = 0; step > span && n < HALVINGS; n++) {
+    const was = on;
+    on = (a * long - b * short) / (long - short);
+    step = Math.abs(on - was);
+    const off = rangeAt(on) - dist;
+    if (off < 0) {
+      a = on;
+      short = off;
+      if (kept < 0) long /= 2;
+      kept = -1;
+    } else {
+      b = on;
+      long = off;
+      if (kept > 0) short /= 2;
+      kept = 1;
+    }
   }
+  // The angle is the middle of the small span round it that halving the whole range comes to: a dozen flights find the one
+  // that 29 do. (If it is not the one, by a rounding, it is halved for.)
+  const halved = (below: (mid: number) => boolean): [number, number] => {
+    let lo = minAngle;
+    let hi = maxAngle;
+    for (let i = 0; i < HALVINGS; i++) {
+      const mid = (lo + hi) / 2;
+      if (below(mid)) lo = mid;
+      else hi = mid;
+    }
+    return [lo, hi];
+  };
+  let [lo, hi] = halved((mid) => mid < on);
+  if (rangeAt(lo) >= dist || rangeAt(hi) < dist) [lo, hi] = halved((mid) => rangeAt(mid) < dist);
   const th = (lo + hi) / 2;
   rangeAt(th);
   return th;

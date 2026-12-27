@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BALL } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { aeroAccel, makeBall, R, type V3 } from '../src/physics/ball';
-import { flyFor, flyUntilY } from '../src/physics/solve';
+import { fanRange, flyFor, flyUntilY, shotFan, solveSpeedToFloor } from '../src/physics/solve';
 
 const H = 1 / 240;
 const v3 = (): V3 => ({ x: 0, y: 0, z: 0 });
@@ -54,5 +54,74 @@ describe("a planner's ball flies as the real one does", () => {
       const b = flown(p, v, w, 4, R);
       expect([flyUntilY(p, v, w, R, out), { ...out }]).toEqual([b.t, b.at]);
     }
+  });
+});
+
+describe('aiming a hit', () => {
+  it('lands on its target to a thousandth of a millimetre, or as near as that speed gets', () => {
+    const rng = new Rng(3);
+    const at = (lo: number, hi: number) => lo + (hi - lo) * rng.next();
+    const [v, w, land, far] = [v3(), v3(), v3(), v3()];
+    let on = 0;
+    for (let i = 0; i < 300; i++) {
+      const from = { x: at(-4, 4), y: at(2.2, 3.7), z: at(0.3, 9) };
+      const to = { x: at(-4.2, 4.2), y: R, z: at(-9, -1) };
+      const speed = at(9, 33);
+      const th = solveSpeedToFloor(from, to.x, to.z, speed, at(0, 70), v, w, land);
+      // (what it says is where that hit comes down)
+      flyUntilY(from, v, w, R, far, 5);
+      expect(land).toEqual(far);
+      if (th < 0.62) on++;
+      if (th < 0.62) expect(Math.hypot(land.x - to.x, land.z - to.z), `${i}`).toBeLessThan(1e-6);
+      else expect(Math.hypot(land.x - from.x, land.z - from.z)).toBeLessThan(Math.hypot(to.x - from.x, to.z - from.z));
+    }
+    expect(on).toBeGreaterThan(200);
+  });
+
+  it('is the angle that halving the whole range 26 times comes to, whether or not it is told where to look first', () => {
+    const rng = new Rng(4);
+    const at = (lo: number, hi: number) => lo + (hi - lo) * rng.next();
+    const [v, w, land, far] = [v3(), v3(), v3(), v3()];
+    for (let i = 0; i < 150; i++) {
+      const from = { x: 0, y: at(2.2, 3.7), z: 0 };
+      const [d, speed, spin] = [at(1, 14), at(12, 33), at(0, 70)];
+      const range = (th: number) => {
+        flyUntilY(from, { x: 0, y: Math.sin(th) * speed, z: Math.cos(th) * speed }, { x: spin, y: 0, z: 0 }, R, far, 5);
+        return far.z;
+      };
+      let [lo, hi] = [-1.35, 0.62];
+      if (range(hi) <= d || range(lo) >= d) continue;
+      for (let k = 0; k < 26; k++) {
+        const mid = (lo + hi) / 2;
+        if (range(mid) < d) lo = mid;
+        else hi = mid;
+      }
+      const th = solveSpeedToFloor(from, 0, d, speed, spin, v, w, land);
+      expect(th, `${i}`).toBe((lo + hi) / 2);
+      // (told right, a little out, and wrong)
+      for (const near of [-0.02, 0.01, 0.2].map((o): [number, number] => [th + o - 0.02, th + o + 0.03]))
+        expect(solveSpeedToFloor(from, 0, d, speed, spin, v, w, land, undefined, undefined, near), `${i}`).toBe(th);
+    }
+  });
+
+  it('one fan of flights does for every height they are struck from: each comes down where that hit does', () => {
+    const land = v3();
+    for (const y of [3.02, 3.4, 3.9]) {
+      const fan = shotFan(y, 27, 55);
+      expect(fan).toBe(shotFan(3.7, 27, 55));
+      const range = fanRange(fan, y);
+      range.forEach((far, i) => {
+        const th = fan.angles[i];
+        flyUntilY({ x: 0, y, z: 0 }, { x: 0, y: Math.sin(th) * 27, z: Math.cos(th) * 27 }, { x: 55, y: 0, z: 0 }, R, land, 5);
+        // (it goes by whole steps: up to one past the landing)
+        expect(far, `${y} m, ${th}`).toBeGreaterThanOrEqual(land.z - 1e-9);
+        expect(far, `${y} m, ${th}`).toBeLessThan(land.z + (Math.cos(th) * 27) / 240);
+        // (and never past the next flight's landing: a target lies between the two either side of the one it picks)
+        if (i > 0) expect(range[i - 1], `${y} m, ${th}`).toBeLessThan(land.z);
+      });
+    }
+    // (another speed, or spin, is another fan)
+    expect(shotFan(3.7, 26, 55)).not.toBe(shotFan(3.7, 27, 55));
+    expect(shotFan(3.7, 27, 50)).not.toBe(shotFan(3.7, 27, 55));
   });
 });
