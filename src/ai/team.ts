@@ -3729,8 +3729,13 @@ export class TeamAI {
    * attack starts (on its feet again, after a dive), clear of it or with the hitter between it
    * and its own side, stays on that side for this attack (`pipeFar`: the mirror of its place),
    * as a back row covers from where it passed and changes places once the ball is over the net.
-   * (One standing in the run with the hitter still to come in from the far side, as when the
-   * libero passes in the middle, steps out to its own side, away from the hitter.)
+   * One standing in the run steps out of it away from the hitter: to its own side when the hitter
+   * is to come in from the far side, as when the libero passes in the middle, and to the far side
+   * when the hitter is to come in from its own side, as when it passes a serve in the seam a step
+   * to its own side of the run, the hitter further out. (Before, one on its own side of the run's
+   * line always went back to its own side, and that one walked through the hitter coming in for
+   * its run, about a metre in front of it: in 8 of 11 crossings over 20 all-AI matches each at
+   * Club and College.)
    */
   private clearOfPipe(a: Athlete, spot: Spot): Spot {
     const p = this.players.get('OH2');
@@ -3742,7 +3747,8 @@ export class TeamAI {
     if (this.pipeFar === null) {
       if (a.state !== 'ground') return spot;
       const x = a.pos.x * s;
-      this.pipeFar = x > run + clear || (x > run && x > p.pos.x * s);
+      // (in the run, within `clear` of its line: out of it on the side the hitter is not)
+      this.pipeFar = x > run + clear || (x > run - clear && x > p.pos.x * s);
     }
     // (the far side: no further out than a body inside the side line)
     const far = Math.min(Math.max(run + run - spot.x * s, run + clear), COURT.halfWidth - PLAYER.shoulder);

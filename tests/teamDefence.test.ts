@@ -2257,6 +2257,36 @@ describe('covering our hitter (Mini Rally)', () => {
   });
 });
 
+describe('the libero keeps out of the pipe (Mini Rally, issue #186)', () => {
+  it('a libero who passed between the pipe hitter and its run steps out of the run away from the hitter, never across in front of it', () => {
+    // (a serve in the seam, passed by the libero a step to its own side of where the pipe's run
+    // starts, with the back-row outside further out on that side: seed 3 of the match at Club,
+    // 14.9 s. The libero went back to its own side, through the hitter coming in for its run, 0.8 m
+    // in front of it; at College as often, 6 times in 20 matches to Club's 5)
+    const t = homeTeam();
+    t.team.place('receive');
+    const L = t.team.players.get('L')!;
+    const P = t.team.players.get('OH2')!;
+    const run = laneFor('L', 1).sx;
+    L.place(run - 0.25, 4.7, 0);
+    P.place(run - 1.4, 5.55, 0);
+    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: SETTER_SPOT.x, y: 2.4, z: SETTER_SPOT.z }, 4.5, L);
+    let was = Math.sign(L.pos.x - P.pos.x);
+    const crossed: string[] = [];
+    t.run(1.5, () => {
+      const now = Math.sign(L.pos.x - P.pos.x);
+      // (the home side's net is at z 0: in front of the hitter is nearer it)
+      if (now !== 0 && now !== was && L.pos.z < P.pos.z)
+        crossed.push(`${t.s.sim.simTime.toFixed(2)} s, ${(P.pos.z - L.pos.z).toFixed(1)} m in front of it`);
+      if (now !== 0) was = now;
+    });
+    expect(t.brain('OH2').job).toBe('attack');
+    expect(crossed).toEqual([]);
+    // and out of the run: beside it, on the side away from the hitter
+    expect(L.pos.x - run).toBeGreaterThan(AI.pipe.clear - 0.3);
+  });
+});
+
 describe('the back-row setter releases after their attack (Mini Rally)', () => {
   it('on their hard spike at our libero, the back-row setter is running to the net before the dig', () => {
     const t = homeTeam();
