@@ -1005,9 +1005,12 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
       ohLeft: [] as number[],
       /** as their setter set, once our first ball was over: the opposite's x and the outside's */
       atTheirSet: [] as { opp: number; oh: number }[],
-      /** where the opposite and the outside at 2 jumped to block, once our first ball was over */
-      oppBlocks: [] as number[],
-      ohBlocks: [] as number[],
+      /**
+       * where the opposite and the outside at 2 jumped to block, once our first ball was over, and
+       * whether it was as our far wing in a triple block (`third`, below)
+       */
+      oppBlocks: [] as { x: number; third: boolean }[],
+      ohBlocks: [] as { x: number; third: boolean }[],
       /** the nearest two of our front row on their feet came to each other once our attack was over the net, until their attack, standing (`still`) and going past */
       near: [] as { d: number; who: string; still: boolean }[],
     };
@@ -1028,6 +1031,8 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
       let attacked = false;
       let over = false;
       let theirSet = false;
+      /** our triple block on their set (`AI.wing.triple`, Pro): the far wing who joins it, and where our pin blocker lines up */
+      let triple: { wing: Athlete | null; pin: number } = { wing: null, pin: 0 };
       const near = { d: Infinity, who: '', still: false };
       const nearStill = { d: Infinity, who: '', still: true };
       let done = false;
@@ -1062,13 +1067,22 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
               theirSet = true;
               out.atTheirSet.push({ opp: opp.pos.x * side, oh: oh.pos.x * side });
             }
+            // (decided as their set is read: the same step)
+            if (lt.kind === 'set') {
+              const t = team as unknown as { tripleWing: Athlete | null; triplePin: number };
+              triple = { wing: t.tripleWing, pin: t.triplePin };
+            }
             // (their attack: nothing more to see in this rally)
             if (lt.kind === 'spike' || lt.kind === 'tip') done = true;
           }
         }
         if (over || (h.sim.ball.pos.z * side < 0 && lt?.side === side)) {
-          if (opp.state === 'air' && opp.action?.kind === 'block') out.oppBlocks.push(opp.pos.x * side);
-          if (oh.state === 'air' && oh.action?.kind === 'block') out.ohBlocks.push(oh.pos.x * side);
+          const up = (a: Athlete) => a.state === 'air' && a.action?.kind === 'block';
+          // (the far wing in our triple block on their high ball to a pin: on that pin's half of the
+          // net, up beside our middle, the third blocker)
+          const third = (a: Athlete) => a === triple.wing && up(team.players.get('MB')!) && Math.sign(a.pos.x) === Math.sign(triple.pin);
+          if (up(opp)) out.oppBlocks.push({ x: opp.pos.x * side, third: third(opp) });
+          if (up(oh)) out.ohBlocks.push({ x: oh.pos.x * side, third: third(oh) });
           // (over the net: on their feet, every two of the three at the net, who change places along it)
           const net = team.frontRow().filter((a) => a.state === 'ground' || a.state === 'land');
           for (let i = 0; i < net.length; i++)
@@ -1166,13 +1180,19 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
     60_000,
   );
 
+  /**
+   * The opposite blocks on the right and the outside at 2 on the left, but for one block: a triple
+   * block (Pro, `AI.wing.triple`) on their high ball to a pin, where our far wing crosses to that
+   * pin's half to close beside our middle, the third blocker. That is where a triple block's far
+   * wing goes on the court, so it is no swap back.
+   */
   it.each(CASES)(
-    'once our first ball is over the net they go back to their usual sides: the opposite blocks only on the right and the outside at 2 only on the left, most have changed by their set, and on the way they go round their team-mates, not through them: %s',
+    'once our first ball is over the net they go back to their usual sides: the opposite blocks only on the right and the outside at 2 only on the left (but as the third blocker in a triple block on the other pin), most have changed by their set, and on the way they go round their team-mates, not through them: %s',
     (_, side, free) => {
       const r = played(side, free);
       expect(r.oppBlocks.length + r.ohBlocks.length).toBeGreaterThan(20);
-      for (const x of r.oppBlocks) expect(x, 'the opposite blocks at').toBeGreaterThan(0);
-      for (const x of r.ohBlocks) expect(x, 'the outside at 2 blocks at').toBeLessThan(0);
+      for (const b of r.oppBlocks) if (!b.third) expect(b.x, 'the opposite blocks at').toBeGreaterThan(0);
+      for (const b of r.ohBlocks) if (!b.third) expect(b.x, 'the outside at 2 blocks at').toBeLessThan(0);
       // (8 m along the net, round the middle and each other, from a landing: against a dig set at
       // once the opposite is not there yet, and defends where it is rather than block late)
       expect(r.atTheirSet.length).toBeGreaterThan(10);
