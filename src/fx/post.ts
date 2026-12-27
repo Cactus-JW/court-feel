@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
@@ -11,7 +11,6 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
  * mips and tone-map to black, flashing the whole screen. Clamp and replace them.
  */
 const SanitizeShader = {
-  uniforms: { tDiffuse: { value: null } },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -60,6 +59,48 @@ const GradeShader = {
 };
 
 /**
+ * The scene, then `SanitizeShader`. Only the scene has edges to smooth, so only what it is drawn into
+ * takes several samples a pixel: a full-screen pass gives every sample of a pixel the same value.
+ */
+class ScenePass extends Pass {
+  readonly target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, resolveDepthBuffer: false });
+  private readonly clean = new THREE.ShaderMaterial({
+    uniforms: { tDiffuse: { value: this.target.texture } },
+    vertexShader: SanitizeShader.vertexShader,
+    fragmentShader: SanitizeShader.fragmentShader,
+  });
+  private readonly quad = new FullScreenQuad(this.clean);
+
+  constructor(
+    private readonly scene: THREE.Scene,
+    public camera: THREE.Camera,
+  ) {
+    super();
+  }
+
+  override setSize(w: number, h: number): void {
+    this.target.setSize(w, h);
+  }
+
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget): void {
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(this.target);
+    renderer.clear();
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(writeBuffer);
+    this.quad.render(renderer);
+    renderer.autoClear = auto;
+  }
+
+  override dispose(): void {
+    this.target.dispose();
+    this.clean.dispose();
+    this.quad.dispose();
+  }
+}
+
+/**
  * HDR pipeline: scene renders linear HDR, bloom only picks up pixels above
  * the threshold (effects are authored with intensities > 1, the arena is kept
  * below), then OutputPass tone-maps (ACES) and converts to sRGB, and a last pass grades the picture.
@@ -67,7 +108,7 @@ const GradeShader = {
 export class Post {
   readonly composer: EffectComposer;
   readonly bloom: UnrealBloomPass;
-  private renderPass: RenderPass;
+  private scenePass: ScenePass;
   private grade: ShaderPass;
   enabled = true;
   /** 0..1: how far the colours are gone from the picture (the rewind slider: a picture that is not live) */
@@ -80,12 +121,11 @@ export class Post {
     const size = renderer.getSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
       type: THREE.HalfFloatType,
-      samples: 4,
+      depthBuffer: false,
     });
     this.composer = new EffectComposer(renderer, rt);
-    this.renderPass = new RenderPass(scene, camera);
-    this.composer.addPass(this.renderPass);
-    this.composer.addPass(new ShaderPass(SanitizeShader));
+    this.scenePass = new ScenePass(scene, camera);
+    this.composer.addPass(this.scenePass);
     this.bloom = new UnrealBloomPass(
       new THREE.Vector2(Math.floor(size.x / 2), Math.floor(size.y / 2)),
       FX.bloomStrength,
@@ -98,14 +138,12 @@ export class Post {
     this.composer.addPass(this.grade);
   }
 
-  /** change MSAA on the HDR targets (they are re-created on next use) */
+  /** change MSAA on what the scene is drawn into (it is re-created on next use) */
   setSamples(n: number): void {
-    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
-      if (rt.samples !== n) {
-        rt.samples = n;
-        rt.dispose();
-      }
-    }
+    const rt = this.scenePass.target;
+    if (rt.samples === n) return;
+    rt.samples = n;
+    rt.dispose();
   }
 
   /** the venue's grade: darker corners, contrast, saturation */
@@ -116,7 +154,7 @@ export class Post {
   }
 
   setCamera(cam: THREE.Camera): void {
-    this.renderPass.camera = cam;
+    this.scenePass.camera = cam;
   }
 
   setSize(w: number, h: number): void {

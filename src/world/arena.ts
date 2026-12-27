@@ -253,6 +253,8 @@ export class Arena {
       transparent: true,
       alphaTest: 0.05,
       side: THREE.DoubleSide,
+      // (one sheet: no pixel sees both its sides, so it is not drawn once for each)
+      forceSinglePass: true,
       roughness: 0.9,
       depthWrite: false,
     });
@@ -304,15 +306,11 @@ export class Arena {
     topBand.position.set(0, top - 0.035, 0);
     topBand.castShadow = true;
     this.netGroup.add(topBand);
-    const botBand = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.01), bandMat);
-    botBand.position.set(0, top - nd + 0.025, 0);
-    this.netGroup.add(botBand);
+    // what stands still and is made of the same stuff is one piece to draw
+    const bands = [new THREE.BoxGeometry(len, 0.05, 0.01).translate(0, top - nd + 0.025, 0)];
     // side bands above the sidelines
-    for (const s of [-1, 1]) {
-      const sb = new THREE.Mesh(new THREE.BoxGeometry(0.05, nd, 0.014), bandMat);
-      sb.position.set(s * (COURT.halfWidth + 0.025), top - nd / 2, 0);
-      this.netGroup.add(sb);
-    }
+    for (const s of [-1, 1]) bands.push(new THREE.BoxGeometry(0.05, nd, 0.014).translate(s * (COURT.halfWidth + 0.025), top - nd / 2, 0));
+    this.netGroup.add(new THREE.Mesh(mergeGeometries(bands), bandMat));
     // cable to posts
     const cableMat = this.shakesWithTop(new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.4, metalness: 0.6 }));
     // laid along x in the geometry itself, so the shake reads x from it
@@ -357,27 +355,21 @@ export class Arena {
     // posts with padding
     const postMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.3, metalness: 0.8 });
     const padMat = new THREE.MeshStandardMaterial({ color: 0x1b3f8f, roughness: 0.75 });
+    const posts: THREE.BufferGeometry[] = [];
+    const pads: THREE.BufferGeometry[] = [];
     for (const s of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(COURT.postRadius, COURT.postRadius, 2.6, 16), postMat);
-      post.position.set(s * COURT.postX, 1.3, 0);
-      post.castShadow = true;
-      this.netGroup.add(post);
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(COURT.padRadius, COURT.padRadius, 1.9, 20), padMat);
-      pad.position.set(s * COURT.postX, 0.95, 0);
-      pad.castShadow = true;
-      this.netGroup.add(pad);
+      posts.push(new THREE.CylinderGeometry(COURT.postRadius, COURT.postRadius, 2.6, 16).translate(s * COURT.postX, 1.3, 0));
+      pads.push(new THREE.CylinderGeometry(COURT.padRadius, COURT.padRadius, 1.9, 20).translate(s * COURT.postX, 0.95, 0));
     }
     // referee stand on +x side: a frame of tubes, a platform with a padded front, steps up the back
-    const ref = new THREE.Group();
+    const refX = COURT.postX + COURT.refStand.at;
+    const frame: THREE.BufferGeometry[] = [];
     const frameMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.3, metalness: 0.85 });
-    const padMatRef = new THREE.MeshStandardMaterial({ color: 0x1b3f8f, roughness: 0.75 });
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.8 });
     const tubeBetween = (a: THREE.Vector3, b: THREE.Vector3, r = 0.022) => {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8), frameMat);
-      m.position.copy(a).lerp(b, 0.5);
-      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-      m.castShadow = true;
-      ref.add(m);
+      const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      const mid = a.clone().lerp(b, 0.5);
+      frame.push(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8).applyQuaternion(turn).translate(refX + mid.x, mid.y, mid.z));
     };
     const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const deckY = 1.25;
@@ -386,19 +378,22 @@ export class Arena {
       tubeBetween(P(-0.27, 0, dz * 1.25), P(-0.2, deckY + 0.95, dz));
       tubeBetween(P(0.5, 0, dz * 1.25), P(0.28, deckY, dz));
       tubeBetween(P(-0.24, 0.45, dz * 1.12), P(0.4, 0.45, dz * 1.12), 0.016);
-      // steps up the back
-      for (let k = 1; k <= 3; k++) tubeBetween(P(0.5 - k * 0.055, k * 0.31, -0.36), P(0.5 - k * 0.055, k * 0.31, 0.36), 0.016);
     }
+    // steps up the back
+    for (let k = 1; k <= 3; k++) tubeBetween(P(0.5 - k * 0.055, k * 0.31, -0.36), P(0.5 - k * 0.055, k * 0.31, 0.36), 0.016);
     tubeBetween(P(-0.2, deckY + 0.95, -0.3), P(-0.2, deckY + 0.95, 0.3));
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.72), deckMat);
-    deck.position.set(0.04, deckY, 0);
-    deck.castShadow = true;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.0, 0.74), padMatRef);
-    pad.position.set(-0.3, deckY + 0.42, 0);
-    pad.castShadow = true;
-    ref.add(deck, pad);
-    ref.position.set(COURT.postX + COURT.refStand.at, 0, 0);
-    this.netGroup.add(ref);
+    const deck = new THREE.BoxGeometry(0.62, 0.05, 0.72).translate(refX + 0.04, deckY, 0);
+    pads.push(new THREE.BoxGeometry(0.07, 1.0, 0.74).translate(refX - 0.3, deckY + 0.42, 0));
+    for (const [geos, mat] of [
+      [posts, postMat],
+      [pads, padMat],
+      [frame, frameMat],
+      [[deck], deckMat],
+    ] as const) {
+      const m = new THREE.Mesh(mergeGeometries([...geos]), mat);
+      m.castShadow = true;
+      this.netGroup.add(m);
+    }
     this.group.add(this.netGroup);
     this.netGroup.traverse((o) => o.layers.enable(REFLECT_LAYER));
 
