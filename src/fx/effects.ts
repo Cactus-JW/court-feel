@@ -176,6 +176,7 @@ export class Effects {
           opacity: 0,
           depthWrite: false,
           side: THREE.DoubleSide,
+          forceSinglePass: true,
           blending: THREE.AdditiveBlending,
         }),
       );

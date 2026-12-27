@@ -18,7 +18,15 @@ export class SetRing {
 
   constructor(scene: THREE.Scene) {
     const mat = (color: number, opacity: number) =>
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        depthTest: false,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+      });
     const F = FX.setRing;
     // (the bands' size is set by the first update)
     this.good = new THREE.Mesh(new THREE.RingGeometry(0.5, 1, 48), mat(0xffffff, F.goodOpacity));
