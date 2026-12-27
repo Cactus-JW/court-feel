@@ -493,8 +493,8 @@
     "level": {
       "unit": ["levels", "settings", "setting"],
       "trace": ["rally/OH/good"],
-      "skill": ["mini-rally", "quick-start-links", "start-screen"],
-      "note": "The Mini Rally's level of play, for both teams. The unit tests hold the levels table, each team's own tuning and the league facts from seeded all-AI rallies; `npm run levels` prints the level card. Only the Mini Rally reads it: every other drill plays the AI as Pro."
+      "skill": ["mini-rally", "match", "quick-start-links", "start-screen"],
+      "note": "The level of play of the Mini Rally and the Match, for both teams. The unit tests hold the levels table, each team's own tuning and the league facts from seeded all-AI rallies; `npm run levels` prints the level card. The match's unit tests and its trace runs play at the level a new player starts at (Club, `DEFAULT_SETTINGS.level`). Every other drill plays the AI as Pro."
     },
     "graphics": {
       "unit": ["quality"],
