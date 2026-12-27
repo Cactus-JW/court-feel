@@ -1,6 +1,7 @@
 import { CONTACT, COURT, type AiTuning } from '../config';
 import { makeBall, R, stepBall, stillNet, type BallEnv, type V3 } from '../physics/ball';
 import { shotFan, solveSpeedToFloor, type ShotFan } from '../physics/solve';
+import { hypot2 } from '../physics/hypot';
 
 /** a player on the other side who could dig it: where they are, when they can start to move, how fast they run */
 export interface Digger {
@@ -93,7 +94,7 @@ function fanMargin(
 ): number | null {
   const dx = x - from.x;
   const dz = z - from.z;
-  const d = Math.hypot(dx, dz);
+  const d = hypot2(dx, dz);
   // the flights get longer as they rise: the first one that reaches is the nearest
   let k = fan.range.findIndex((r) => r >= d);
   if (k < 0) return null;
@@ -136,7 +137,7 @@ function exactMargin(
 ): number | null {
   solveSpeedToFloor(from, x, z, speed, spin, _out, _w, _land);
   // out of range at this speed: the solver's closest angle lands somewhere else
-  if (Math.hypot(_land.x - x, _land.z - z) > 0.3) return null;
+  if (hypot2(_land.x - x, _land.z - z) > 0.3) return null;
   const s = _s;
   Object.assign(s.p, from);
   Object.assign(s.v, _out);
@@ -179,7 +180,7 @@ function sample(
     for (const b of blocks) if (Math.abs(p.x - b.x) < CONTACT.blockHalfWidth + R + ai.openShotBlockGap && p.y < b.top(t) + R) return false;
   if (st.crossed && p.y < ai.digTop) {
     for (const d of diggers) {
-      const run = Math.max(0, Math.hypot(p.x - d.x, p.z - d.z) - ai.digReach);
+      const run = Math.max(0, hypot2(p.x - d.x, p.z - d.z) - ai.digReach);
       st.margin = Math.min(st.margin, d.ready + run / d.speed - t);
     }
   }

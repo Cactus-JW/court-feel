@@ -29,6 +29,7 @@ import type { ServeRun } from './serveRun';
 import type { SoftShot } from './softShot';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
+import { hypot2 } from '../physics/hypot';
 
 export type AState = 'ground' | 'load' | 'air' | 'land' | 'dive' | 'hurdle';
 export type ActionKind = 'swing' | 'windup' | 'block' | 'pass' | 'set' | 'toss' | 'serve';
@@ -515,7 +516,7 @@ export class Athlete {
 
   /** current horizontal speed */
   get speed(): number {
-    return Math.hypot(this.vel.x, this.vel.z);
+    return hypot2(this.vel.x, this.vel.z);
   }
 
   /** can a jump start right now? */
@@ -699,7 +700,7 @@ export class Athlete {
     if (this.state === 'ground' || this.state === 'land') {
       let mx = cmd.moveX;
       let mz = cmd.moveZ;
-      const mlen = Math.hypot(mx, mz);
+      const mlen = hypot2(mx, mz);
       if (mlen > 1) {
         mx /= mlen;
         mz /= mlen;
@@ -722,9 +723,9 @@ export class Athlete {
       const wz = mz * topSpeed + this.goesOn.z * on;
       const dvx = wx - this.vel.x;
       const dvz = wz - this.vel.z;
-      const want = Math.hypot(wx, wz);
+      const want = hypot2(wx, wz);
       const accel = want > speed + 0.05 ? st.accel : PLAYER.decel;
-      const dl = Math.hypot(dvx, dvz);
+      const dl = hypot2(dvx, dvz);
       const maxD = accel * dt;
       if (dl > maxD) {
         this.vel.x += (dvx / dl) * maxD;

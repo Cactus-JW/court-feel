@@ -1,5 +1,6 @@
 import { BALL } from '../config';
-import { aeroAccel, makeBall, R, type BallState, type V3 } from './ball';
+import { aeroAccel, K_DRAG, magnus, makeBall, NO_SPEED, NO_SPIN, R, type BallState, type V3 } from './ball';
+import { hypot2, hypot3 } from './hypot';
 
 /**
  * Trajectory solvers. They integrate the aerodynamic model only (no
@@ -7,6 +8,8 @@ import { aeroAccel, makeBall, R, type BallState, type V3 } from './ball';
  * real simulation decide whether the net gets in the way.
  */
 const H = 1 / 240;
+/** what a full step leaves of the spin */
+const DECAY = Math.exp(-H / BALL.spinDecayTime);
 const tmp: BallState = makeBall();
 const acc: V3 = { x: 0, y: 0, z: 0 };
 
@@ -36,27 +39,88 @@ function freeStep(s: BallState, h: number): void {
   s.p.y += s.v.y * h;
   s.p.z += s.v.z * h;
   s.kt += h;
-  const d = Math.exp(-h / BALL.spinDecayTime);
+  const d = h === H ? DECAY : Math.exp(-h / BALL.spinDecayTime);
   s.w.x *= d;
   s.w.y *= d;
   s.w.z *= d;
 }
 
+/** the last flight's spin at each full step, and its size: the flights a solver tries all start with the same one */
+const spun: { x: number[]; y: number[]; z: number[]; size: number[] } = { x: [], y: [], z: [], size: [] };
+
+function spin(i: number, x: number, y: number, z: number): void {
+  spun.x[i] = x;
+  spun.y[i] = y;
+  spun.z[i] = z;
+  spun.size[i] = hypot3(x, y, z);
+}
+
+/** where `coast` ended, and how high it went */
+const _at = { x: 0, y: 0, z: 0, top: 0 };
+
+/**
+ * A ball that does not float, flown for `T` s, or until it comes down to `floor`: returns the time it came down (-1: it did
+ * not), and leaves the rest in `_at`. It is `freeStep` again and again, to the last bit (`tests/solve.test.ts`), written out:
+ * weighing one shot takes tens of thousands of steps, all in one frame.
+ */
+function coast(p0: V3, v0: V3, w0: V3, T: number, floor: number): number {
+  const { x: sx, y: sy, z: sz, size } = spun;
+  if (sx[0] !== w0.x || sy[0] !== w0.y || sz[0] !== w0.z) {
+    size.length = 0;
+    spin(0, w0.x, w0.y, w0.z);
+  }
+  let { x, y, z } = p0;
+  let { x: vx, y: vy, z: vz } = v0;
+  let top = y;
+  let t = 0;
+  // (one that comes down is flown in full steps: the last is cut where it meets the floor)
+  const whole = floor > -Infinity;
+  for (let i = 0; whole ? t < T : t < T - 1e-12; i++) {
+    if (i === size.length) spin(i, sx[i - 1] * DECAY, sy[i - 1] * DECAY, sz[i - 1] * DECAY);
+    const h = whole ? H : Math.min(H, T - t);
+    // aeroAccel
+    const sp = hypot3(vx, vy, vz);
+    let ax = -K_DRAG * sp * vx;
+    let ay = -K_DRAG * sp * vy - BALL.gravity;
+    let az = -K_DRAG * sp * vz;
+    if (size[i] > NO_SPIN && sp > NO_SPEED) {
+      const k = magnus(size[i], sp);
+      ax += k * (sy[i] * vz - sz[i] * vy);
+      ay += k * (sz[i] * vx - sx[i] * vz);
+      az += k * (sx[i] * vy - sy[i] * vx);
+    }
+    vx += ax * h;
+    vy += ay * h;
+    vz += az * h;
+    const [px, py, pz] = [x, y, z];
+    x += vx * h;
+    y += vy * h;
+    z += vz * h;
+    t += h;
+    if (y > top) top = y;
+    if (vy < 0 && y <= floor) {
+      const f = (py - floor) / (py - y || 1);
+      _at.x = px + (x - px) * f;
+      _at.y = floor;
+      _at.z = pz + (z - pz) * f;
+      _at.top = top;
+      return t - H + f * H;
+    }
+  }
+  _at.x = x;
+  _at.y = y;
+  _at.z = z;
+  _at.top = top;
+  return -1;
+}
+
 /** fly for exactly T seconds (no collisions); returns final position into out, and max height */
 export function flyFor(p0: V3, v0: V3, w0: V3, T: number, out: V3): number {
-  const s = launch(p0, v0, w0);
-  let t = 0;
-  let maxY = s.p.y;
-  while (t < T - 1e-12) {
-    const h = Math.min(H, T - t);
-    freeStep(s, h);
-    t += h;
-    if (s.p.y > maxY) maxY = s.p.y;
-  }
-  out.x = s.p.x;
-  out.y = s.p.y;
-  out.z = s.p.z;
-  return maxY;
+  coast(p0, v0, w0, T, -Infinity);
+  out.x = _at.x;
+  out.y = _at.y;
+  out.z = _at.z;
+  return _at.top;
 }
 
 /** a fixed-speed topspin shot's flights at many elevations (see shotFan) */
@@ -103,7 +167,14 @@ export function shotFan(y0: number, speed: number, spinRate: number, n = 80, min
  * `float`: fly it as that float (see `netClearance`).
  */
 export function flyUntilY(p0: V3, v0: V3, w0: V3, y: number, out: V3, maxT = 4, float?: { knuckle: number; seed: number }): number {
-  const s = launch(p0, v0, w0, float?.knuckle, float?.seed);
+  if (!float) {
+    const t = coast(p0, v0, w0, maxT, y);
+    out.x = _at.x;
+    out.y = _at.y;
+    out.z = _at.z;
+    return t < 0 ? maxT : t;
+  }
+  const s = launch(p0, v0, w0, float.knuckle, float.seed);
   let t = 0;
   while (t < maxT) {
     const py = s.p.y;
@@ -194,7 +265,7 @@ export function solveSpeedToFloor(
 ): number {
   const dx = targetX - p0.x;
   const dz = targetZ - p0.z;
-  const dist = Math.hypot(dx, dz) || 1e-6;
+  const dist = hypot2(dx, dz) || 1e-6;
   const ux = dx / dist;
   const uz = dz / dist;
   // topspin about (up x dir)
