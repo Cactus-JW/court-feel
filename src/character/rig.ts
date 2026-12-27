@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CHARACTER } from '../config';
 import { dimsFor, type RigDims } from '../game/proportions';
 import { DIGITS, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath, type Digit } from './hand';
 import { makeBodyMaterial, type BodyMaterial } from './bodyMaterial';
@@ -101,12 +102,15 @@ export interface Rig {
   bones: Record<BoneName, THREE.Bone>;
   dims: RigDims;
   material: BodyMaterial;
+  /** the picture of its kit on it */
+  atlas: ReturnType<typeof makeKitTexture>;
   /** fade the whole figure (1 = solid). Faded, only its outer surface shows: no limbs seen through the torso. */
   setOpacity(o: number): void;
   dispose(): void;
 }
 
-export function buildRig(H: number, kit: Kit): Rig {
+/** a body `H` m tall in its kit; `twin`: one just like it, whose surface and kit it shares (the two are freed together) */
+export function buildRig(H: number, kit: Kit, twin?: Rig): Rig {
   const d = dimsFor(H);
   const bones = {} as Record<BoneName, THREE.Bone>;
   const mk = (name: BoneName, parent: THREE.Bone | null, x: number, y: number, z: number) => {
@@ -146,8 +150,8 @@ export function buildRig(H: number, kit: Kit): Rig {
   hips.updateMatrixWorld(true);
   const wp = (n: BoneName) => bones[n].getWorldPosition(new THREE.Vector3());
 
-  const geo = sculptBody(d, kit, idx, wp);
-  const atlas = makeKitTexture(kit);
+  const geo = twin?.mesh.geometry ?? sculptBody(d, kit, idx, wp);
+  const atlas = twin?.atlas ?? makeKitTexture(kit);
   const material = makeBodyMaterial(atlas);
   const mesh = new THREE.SkinnedMesh(geo, material);
   const skeleton = new THREE.Skeleton(BONE_ORDER.map((n) => bones[n]));
@@ -158,7 +162,11 @@ export function buildRig(H: number, kit: Kit): Rig {
   mesh.bind(skeleton);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
+  // (not drawn where the camera does not see it: round the hips, wherever they are, no pose reaches further)
+  mesh.boundingSphere = new THREE.Sphere(hips.position, CHARACTER.reach * H);
+  // (but every body is in its first picture, so that none is made ready to draw in the middle of a rally)
   mesh.frustumCulled = false;
+  mesh.onAfterRender = () => (mesh.userData.drawn = true);
   const root = new THREE.Group();
   root.add(mesh);
 
@@ -178,7 +186,7 @@ export function buildRig(H: number, kit: Kit): Rig {
       depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
       depthMesh = new THREE.SkinnedMesh(geo, depthMat);
       depthMesh.bind(skeleton, mesh.bindMatrix);
-      depthMesh.frustumCulled = false;
+      depthMesh.boundingSphere = mesh.boundingSphere;
       depthMesh.renderOrder = GHOST_ORDER;
       root.add(depthMesh);
     }
@@ -192,7 +200,7 @@ export function buildRig(H: number, kit: Kit): Rig {
     atlas?.dispose();
     skeleton.dispose();
   };
-  return { root, mesh, bones, dims: d, material, setOpacity, dispose };
+  return { root, mesh, bones, dims: d, material, atlas, setOpacity, dispose };
 }
 
 /** a faded athlete draws after the floor decals (their render orders are below this) */

@@ -448,12 +448,13 @@ export class AthleteView {
   constructor(
     public athlete: Athlete,
     readonly kit: Kit,
+    twin?: Rig,
   ) {
     this.H = athlete.height;
     this.serve = new ServeMotion(athlete, this.H);
     this.hit = new HitMotion(athlete, this.H);
     this.mo = this.serve;
-    this.rig = buildRig(this.H, kit);
+    this.rig = buildRig(this.H, kit, twin);
     this.root = this.rig.root;
     this.steps = new BlockSteps(athlete, this.H);
     const mkArm = (): ArmState => ({
@@ -719,6 +720,7 @@ export class AthleteView {
     const H = this.H;
     const rig = this.rig;
     const B = rig.bones;
+    rig.mesh.frustumCulled = rig.mesh.userData.drawn === true;
     // the clock went back past the last landing (a flashback, and a body built since its snapshot):
     // it has not landed yet. The landing's bend fades with the time since, and would grow without end
     if (this.landT > tr) this.landT = -10;

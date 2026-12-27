@@ -170,6 +170,8 @@ export const ARENA = {
 
 /** how the athletes are drawn (never how they play) */
 export const CHARACTER = {
+  /** no part of a body is further than this from its hips, however it is posed (heights; tests/character.test.ts adds up the bones) */
+  reach: 0.85,
   /** soft light on the edges of a figure that face up and away from the camera (0 = off) */
   rim: 0.55,
   /**
