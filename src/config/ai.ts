@@ -719,6 +719,14 @@ export const AI = {
    */
   setterRead: 0.2,
   /**
+   * An AI setter's hands go up `lead` s before the ball is at them, once they are sure to get under it: no further from it than a run
+   * at `pace` of their top speed covers in the time left. Until then they run for it with the hands down, and one they do not get to
+   * is dug or dived for out of that run. Before, the hands went up on the clock alone, and in 9 of 570 sets the setter then had to
+   * bump the ball or dive for it (all-AI, 80 minutes at Pro and Club). A setter that far off needs 3.7 m/s or more over the last 0.4 s,
+   * and some sets from there do come off: so it is the hands that wait, not the run.
+   */
+  handsUp: { lead: 0.4, pace: 0.7 },
+  /**
    * Who the Mini Rally setter sets (weights, the hitters who can take a set): the outside most,
    * then the opposite, the middle's quick off a good pass (`quickWeight`), the pipe now and then,
    * hardly ever off a bad pass. Elite men put about half their attacks through zone 4, a quarter
