@@ -585,6 +585,16 @@ export type BestOf = (typeof BEST_OF)[number];
  * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, what
  *   a fault of the order was (a sentence to read: as long as a set's line), the end of a set and
  *   of the match.
+ * - `switchCall`: the call along the top of the screen for the opposite and the outside at 2 once
+ *   their team has played our first ball off their serve with the setter at 1 (`Switch · block
+ *   right`, `Switch · block left`; `Match.switchCall`). Their AI team-mates cross for the block
+ *   on their own (`TeamAI.pinsSwapped`); you are not moved, so you are told. `across` (m): how far
+ *   past the middle of the court, along the net towards your own pin, you are on your side and the
+ *   call goes: the edge of the right third of the net for the opposite (zone 2, on a court 9 m
+ *   wide in three lanes of 3 m) and of the left third for the outside (zone 4). Past the middle
+ *   blocker, halfway to the pin blocker's base 3 m out, where reading their set does the rest.
+ *   Our own number, not measured. Not the middle of the court (0): the call would go while you
+ *   still stood in front of the middle blocker, in no lane of your own.
  */
 export const MATCH = {
   set: { points: 25, decider: 15, lead: 2, changeAt: 8 },
@@ -650,6 +660,7 @@ export const MATCH = {
   review: { minTouches: 6, offShare: 0.35 },
   crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
   say: { serve: 1.6, place: 3, fault: 5, set: 5, match: 8 },
+  switchCall: { across: 1.5 },
 } as const;
 
 /**

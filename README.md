@@ -879,8 +879,12 @@ screen show them. Only your player uses them; AI players keep the defaults.
      where: key 1 (the left pin) is the opposite's, key 3 the outside's. Once
      their team has played that first ball the two change back, the
      opposite to the right, the outside to the left, for the block and the
-     rest of the rally, and your routes with them. On your own serve, and in
-     every other rotation, each hits from their own pin.
+     rest of the rally, and your routes with them. Nothing walks you there:
+     as the opposite **Switch · block right** goes up at the top of the
+     screen (as the outside at 2, **Switch · block left**) until you are
+     past the middle blocker on your side, the ball is played on our side
+     again or the rally ends. On your own serve, and in every other
+     rotation, each hits from their own pin.
    * **The libero.** Seven a side: the libero plays the back row for whichever
      middle is there, never serves, never blocks and never attacks the ball
      above the net. A middle who rotates to 1 serves and stays on until the

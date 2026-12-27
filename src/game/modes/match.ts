@@ -120,6 +120,8 @@ export class Match extends MiniRally {
   private serveSaid = false;
   /** the passers' call of their jump serve is up (`sayJump`) */
   private jumpUp = false;
+  /** the switch has been called and is over for this rally: you got to your side, or the ball came back to ours (`switchCall`) */
+  private switchDone = false;
   /**
    * The receivers may leave their rotational order as the server tosses, not only as the serve is
    * hit: the 2026 trial rule (`MATCH.freeAtToss`, which says why it is on). Read as the teams are
@@ -388,11 +390,16 @@ export class Match extends MiniRally {
    *   standing out of order and it can still cost the point (`orderWarning`). Here, and not only
    *   on the hint line: that line is off unless the player turns it on (Settings, Key hints).
    * - the passers' call of their jump serve (the Mini Rally's: `sayJump`).
+   * - the switch back to your own side for the block, with the setter at 1 on their serve
+   *   (`switchCall`).
+   * None of them waits for Key hints: they are calls about the play, not names of keys, as a
+   * team-mate would shout them.
    */
   private sayTop(): void {
     const mine = this.userServing();
     const wrong = mine ? null : this.orderWarning();
-    const want = mine ? 'YOUR SERVE' : wrong ? `OUT OF ROTATION · get ${wrong.keep} ${wrong.who}` : this.jumpUp ? JUMP_CALL : null;
+    const switching = this.switchCall();
+    const want = mine ? 'YOUR SERVE' : wrong ? `OUT OF ROTATION · get ${wrong.keep} ${wrong.who}` : this.jumpUp ? JUMP_CALL : switching;
     if (want !== this.topSaid) {
       this.topSaid = want;
       this.g.hud.topCall(want);
@@ -400,6 +407,46 @@ export class Match extends MiniRally {
     if (mine === this.serveSaid) return;
     this.serveSaid = mine;
     this.updateScore();
+  }
+
+  /**
+   * Switch: with the setter at 1 on their serve you hit our first ball from the other pin
+   * (`TeamAI.pinsSwapped`), and once their team has played it (any touch but a block) the opposite
+   * goes back to block on the right and the outside at 2 on the left (coaching sources: after the
+   * attack "middles should transition to the middle, outsides to the left and the setter and
+   * opposite to the right-side"). The AI players cross; you are not moved (the assist helps your body, it never decides where you
+   * play), so you are told, as a team-mate would call it: up from the switch until you are on your
+   * side (`MATCH.switchCall.across` past the middle of the court), the rally ends, or the ball is
+   * played on our side again before you get there (a block of ours is part of the defence the call
+   * is for, and does not end it). From that touch the play is ours to attack, and the route strip
+   * and the run-up guide are already your own pin's: a call to block would be stale, so it is not
+   * said again in that rally. The owner's call (2026-12-27): keep the switch at every level, call
+   * it, do not move the player. Null: not called now.
+   */
+  private switchCall(): string | null {
+    const g = this.g;
+    const due =
+      !g.autoUser &&
+      !this.userOff &&
+      this.phase === 'live' &&
+      this.servingSide === -1 &&
+      this.rotation(1).oppositeLeft &&
+      !this.home.pinsSwapped;
+    if (!due) {
+      this.switchDone = false;
+      return null;
+    }
+    if (this.switchDone) return null;
+    // which way you go: the opposite to the right (+x, facing the net), the outside at 2 to the left
+    const slot = this.home.slotOf(g.me);
+    const to = slot === 'OPP' ? 1 : slot === 'OH1' ? -1 : 0;
+    if (!to) return null;
+    const lt = g.ball.lastTouch;
+    if ((lt?.side === 1 && lt.kind !== 'block') || g.me.pos.x * to >= MATCH.switchCall.across) {
+      this.switchDone = true;
+      return null;
+    }
+    return to > 0 ? 'Switch · block right' : 'Switch · block left';
   }
 
   /**

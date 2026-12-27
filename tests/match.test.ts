@@ -1251,6 +1251,196 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
   });
 });
 
+describe('the match: the switch call, after the first ball off their serve with the setter at 1', () => {
+  /**
+   * Once their team plays our first ball the opposite goes back to block on the right and the
+   * outside at 2 on the left (`TeamAI.pinsSwapped`). The AI players cross; you are not moved (the
+   * assist helps the body, it never decides for you), so the game tells you: a call along the top
+   * of the screen, as their jump serve is called. The owner's call (2026-12-27): keep the switch at
+   * every level, add the call, do not move the player.
+   */
+  type Game = ReturnType<typeof start>;
+  const top = (g: Game) => g.said.filter((l) => l.startsWith('topCall')).at(-1);
+  const switchCalls = (g: Game) => g.said.filter((l) => l.startsWith('topCall Switch'));
+  /** the serve is hit: the rally is live */
+  const live = (g: Game) => expect(g.run(12, () => g.inside.phase === 'live')).toBe(true);
+  /** a touch now, by a player of `side`, as the team sees it in its next step */
+  const touchBy = (g: Game, side: Side, slot: Slot, kind: ContactEvent['kind']) => {
+    const team = side === 1 ? g.match.home : g.match.away;
+    g.sim.ball.lastTouch = { athlete: team.players.get(slot)!, kind, side, t: g.sim.simTime };
+    g.frame();
+  };
+  /** their team plays our first ball: a dig of theirs (after our pass of their serve, if it is not played yet: their own touch of it would be their fault) */
+  const theyPlayIt = (g: Game) => {
+    if (g.sim.ball.lastTouch?.kind === 'serve') touchBy(g, 1, 'L', 'pass');
+    touchBy(g, -1, 'L', 'dig');
+  };
+
+  it('as the opposite at left front, once their team plays our first ball: Switch · block right, until you are on the right', () => {
+    const g = start('OPP', { serve: -1 });
+    live(g);
+    expect(g.match.home.pinsSwapped).toBe(true);
+    expect(switchCalls(g)).toEqual([]);
+    theyPlayIt(g);
+    expect(g.match.home.pinsSwapped).toBe(false);
+    expect(top(g)).toBe('topCall Switch · block right');
+    // still on the left half: the call stays
+    g.host.me.place(-0.5, 1, Math.PI);
+    g.frame();
+    expect(top(g)).toBe('topCall Switch · block right');
+    // into the right third of the net
+    g.host.me.place(MATCH.switchCall.across + 0.1, 1, Math.PI);
+    g.frame();
+    expect(top(g)).toBe('topCall off');
+    // and it does not come back this rally, should you wander
+    g.host.me.place(-2, 1, Math.PI);
+    g.frame();
+    expect(top(g)).toBe('topCall off');
+  });
+
+  it('as the outside at 2, the left-side version: Switch · block left, until you are on the left', () => {
+    const g = start('OH', { serve: -1 });
+    live(g);
+    theyPlayIt(g);
+    expect(top(g)).toBe('topCall Switch · block left');
+    g.host.me.place(-MATCH.switchCall.across - 0.1, 1, Math.PI);
+    g.frame();
+    expect(top(g)).toBe('topCall off');
+  });
+
+  it('never when you are already on your side as the switch comes', () => {
+    const g = start('OPP', { serve: -1 });
+    live(g);
+    g.host.me.place(3, 1, Math.PI);
+    theyPlayIt(g);
+    g.run(0.5);
+    expect(switchCalls(g)).toEqual([]);
+  });
+
+  it('the ball back on our side before you get there: the call is over for that rally (the strip and the run-up guide show the right pin from there)', () => {
+    const g = start('OPP', { serve: -1 });
+    live(g);
+    theyPlayIt(g);
+    expect(top(g)).toBe('topCall Switch · block right');
+    touchBy(g, 1, 'L', 'dig');
+    expect(top(g)).toBe('topCall off');
+    // their ball again, and you are still on the left: not called a second time
+    theyPlayIt(g);
+    expect(top(g)).toBe('topCall off');
+  });
+
+  it('a block of ours is part of the defence the call is for: it stays up through it', () => {
+    const g = start('OPP', { serve: -1 });
+    live(g);
+    theyPlayIt(g);
+    touchBy(g, 1, 'MB', 'block');
+    expect(top(g)).toBe('topCall Switch · block right');
+  });
+
+  it('the rally over: the call goes with it, and the next rally on their serve starts without it', () => {
+    const g = start('OPP', { serve: -1 });
+    live(g);
+    theyPlayIt(g);
+    expect(top(g)).toBe('topCall Switch · block right');
+    g.inside.endPoint(-1);
+    g.frame();
+    expect(top(g)).toBe('topCall off');
+    g.inside.prepare();
+    const n = g.said.length;
+    live(g);
+    expect(g.said.slice(n).filter((l) => l.startsWith('topCall Switch'))).toEqual([]);
+    // (and the next switch is called again)
+    theyPlayIt(g);
+    expect(top(g)).toBe('topCall Switch · block right');
+  });
+
+  it('never on our serve, nor in rotation 2, where each hits from their own pin from the start: not even from the other side of the court', () => {
+    // our serve, rotation 1: the outside at 2 standing on the right
+    const ours = start('OH', { serve: 1 });
+    live(ours);
+    ours.host.me.place(3, 1, Math.PI);
+    // (they pass our serve and attack; we dig it and send it back; they dig ours)
+    touchBy(ours, -1, 'L', 'pass');
+    touchBy(ours, -1, 'OH1', 'spike');
+    touchBy(ours, 1, 'L', 'dig');
+    touchBy(ours, 1, 'OPP', 'spike');
+    touchBy(ours, -1, 'L', 'dig');
+    expect(ours.inside.phase).toBe('live');
+    expect(switchCalls(ours)).toEqual([]);
+    // their side-out, our side-out: we receive in rotation 2, the opposite at 3, left of the middle
+    const g = start('OPP', { serve: 1 });
+    g.point(-1);
+    g.point(1);
+    g.point(-1);
+    expect(g.match.rotation(1).turns).toBe(1);
+    expect(g.match.servingSide).toBe(-1);
+    live(g);
+    g.host.me.place(-1, 1, Math.PI);
+    theyPlayIt(g);
+    expect(switchCalls(g)).toEqual([]);
+  });
+
+  it('never to an AI in your place, nor to the setter, the middle or the libero', () => {
+    for (const pos of ['S', 'MB', 'L'] as const) {
+      const g = start(pos, { serve: -1 });
+      live(g);
+      theyPlayIt(g);
+      expect(switchCalls(g), pos).toEqual([]);
+    }
+    const h = headlessGame('match', 'OPP', 7, { autoUser: true });
+    const m = h.mode as Match;
+    m.newMatch(-1);
+    const inside = m as unknown as Inside;
+    for (let f = 0; f < 12 * 60 && inside.phase !== 'live'; f++) h.frame();
+    // (our pass, then their dig; the AI in your place is still on the left)
+    h.sim.ball.lastTouch = { athlete: m.home.players.get('L')!, kind: 'pass', side: 1, t: h.sim.simTime };
+    h.frame();
+    h.sim.ball.lastTouch = { athlete: m.away.players.get('L')!, kind: 'dig', side: -1, t: h.sim.simTime };
+    h.frame();
+    expect(inside.phase).toBe('live');
+    expect(h.host.me.pos.x).toBeLessThan(0);
+    for (let f = 0; f < 60; f++) h.frame();
+    expect(m.home.pinsSwapped).toBe(false);
+    expect(h.said.filter((l) => l.startsWith('topCall Switch'))).toEqual([]);
+  });
+
+  it('a flashback to before the switch takes the call away, to after it puts it back up, and the rally plays on to it as before', () => {
+    const g = start('OPP', { serve: -1 });
+    // a rally played by the game up to their first touch of our first ball (you stand where you received)
+    const switched = () => g.inside.phase === 'live' && g.match.rotation(1).turns === 0 && !g.match.home.pinsSwapped;
+    let found = false;
+    for (let i = 0; i < 12 && !found; i++) {
+      if (i > 0) g.match.newMatch(-1);
+      found = g.run(25, () => switched() || g.inside.phase === 'dead');
+      found &&= switched();
+    }
+    expect(found).toBe(true);
+    const at = g.sim.simTime;
+    expect(top(g)).toBe('topCall Switch · block right');
+    g.run(0.6);
+    const moments = g.match.tapeMoments();
+    const before = moments.filter((m) => m < at - 0.3).at(-1)!;
+    const after = moments.filter((m) => m > at && m < g.sim.simTime).at(-1)!;
+    expect(after).toBeDefined();
+    // (you have not moved, and their attack is still to come)
+    expect(top(g)).toBe('topCall Switch · block right');
+    // back to after the switch: still due, and up
+    g.match.rewindTo(after);
+    g.frame();
+    expect(g.match.home.pinsSwapped).toBe(false);
+    expect(top(g)).toBe('topCall Switch · block right');
+    // back to before it: their team has not played the ball yet, and the call is down
+    g.match.rewindTo(before);
+    g.frame();
+    expect(g.match.home.pinsSwapped).toBe(true);
+    expect(top(g)).toBe('topCall off');
+    // played on, it comes up at the same moment
+    expect(g.run(2, () => top(g) === 'topCall Switch · block right')).toBe(true);
+    // (to the frame: the moment picked on the tape need not fall on one)
+    expect(Math.abs(g.sim.simTime - at)).toBeLessThan(1 / 30);
+  }, 60_000);
+});
+
 describe('the match: the libero keeps out of the pipe (issue #186)', () => {
   /**
    * Two matches of four minutes, all twelve played by the game. Every time a team has the ball,
