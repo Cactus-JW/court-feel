@@ -1828,6 +1828,15 @@ export class TeamAI {
       ...(bumps && !help ? { bumps } : {}),
     };
     this.calledOn = call === 'help' ? null : lt;
+    // a play running off a pass that looked good, and the setter calls it HIGH! or HELP!: the play is
+    // off for this ball, and a hitter not yet running its called fast set waits for the high ball (one
+    // already running cannot stop). Before, it stood at its start and set off on the fast set's time
+    // all the same, and the high ball came down beside it at the net (the opposite at the left pin, a
+    // match at Pro, #183)
+    if ((call === 'out' || call === 'help') && this.play?.state === 'running') {
+      for (const h of this.playHitters().values()) h.brain.holdRun(g.simTime);
+      this.playOff();
+    }
     this.semiMiddle(this.read);
     this.semiPins(g, this.read);
     if (call !== r?.call) this.onRead?.(this.read);
