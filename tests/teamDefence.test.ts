@@ -2313,6 +2313,27 @@ describe('the libero keeps out of the pipe (Mini Rally, issue #186)', () => {
     return crossed;
   };
 
+  it('a libero running across the run as our attack starts carries on out of it the way it is going, and does not stop in it and come back across in front of the hitter', () => {
+    // (seed 38 of the match at Club, 215.4 s: sent at a run to back up a dive for their tip, the
+    // libero was crossing the run 4.4 m in front of the back-row outside, at 5 m/s, when the
+    // opposite dug it. It went back to its own side, the way it came, and crossed again 2.7 m in
+    // front of the hitter coming in for its run. A body at that speed needs 0.65 m to stop)
+    const t = homeTeam();
+    t.team.place('defense');
+    const L = t.team.players.get('L')!;
+    const P = t.team.players.get('OH2')!;
+    const O = t.team.players.get('OPP')!;
+    L.place(-0.36, 3.76, 0);
+    L.vel.set(5.1, 0, -1.8);
+    P.place(-0.27, 8.18, 0);
+    t.touch('dig', 1, { x: O.pos.x, y: 0.8, z: O.pos.z }, { x: SETTER_SPOT.x, y: 2.4, z: SETTER_SPOT.z }, 4.5, O);
+    const crossed = crossings(t, 1.5);
+    expect(t.brain('OH2').job).toBe('attack');
+    expect(crossed).toEqual([]);
+    // out of the run on the side it was going: the right
+    expect(L.pos.x - LANES.L.sx).toBeGreaterThan(AI.pipe.clear - 0.3);
+  });
+
   /**
    * Our dig heads for the right sideline, short of the 3 m line's depth, where the setter (in
    * front of it) gets only with a dive: someone runs with it, to play what the dive pops up

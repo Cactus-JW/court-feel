@@ -3783,7 +3783,12 @@ export class TeamAI {
    * to its own side of the run, the hitter further out. (Before, one on its own side of the run's
    * line always went back to its own side, and that one walked through the hitter coming in for
    * its run, about a metre in front of it: in 8 of 11 crossings over 20 all-AI matches each at
-   * Club and College.)
+   * Club and College.) Its side is where it is going, not where it stands: where it stops,
+   * braking from its run as hard as it can (`PLAYER.decel`). One running across the run as the
+   * attack starts carries on out of it the way it is going: it cannot stop short of the hitter, and
+   * one sent back the way it came crossed in front of it a second time, coming in for its run
+   * (seed 38 of the match at Club, 2.7 m in front of it: across at 5 m/s, after backing up a dive
+   * for their tip; 2 of the 13 crossings left over 40 all-AI matches each at Club, College and Pro).
    */
   private clearOfPipe(a: Athlete, spot: Spot): Spot {
     const p = this.players.get('OH2');
@@ -3794,7 +3799,9 @@ export class TeamAI {
     const run = (this.brains.get(p)?.hitter?.lane.sx ?? FORM.offense.OH2.x * s) * s;
     if (this.pipeFar === null) {
       if (a.state !== 'ground') return spot;
-      const x = a.pos.x * s;
+      // (where it is going: where it stops, braking from its run as hard as it can)
+      const v = Math.hypot(a.vel.x, a.vel.z);
+      const x = (a.pos.x + (a.vel.x * v) / (2 * PLAYER.decel)) * s;
       // (in the run, within `clear` of its line: out of it on the side the hitter is not)
       this.pipeFar = x > run + clear || (x > run - clear && x > p.pos.x * s);
     }
