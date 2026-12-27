@@ -2334,6 +2334,27 @@ describe('the libero keeps out of the pipe (Mini Rally, issue #186)', () => {
     expect(L.pos.x - LANES.L.sx).toBeGreaterThan(AI.pipe.clear - 0.3);
   });
 
+  it('a libero who passed deep behind the pipe hitter goes round behind it to its own side, never round the front of it', () => {
+    // (seed 29 of the match at Club, 88.5 s: the libero ran down their tip and passed it deep, on
+    // the right of the run's line, as the back-row outside walked across in front of it to where
+    // its run starts. On its way to left back it went round the front of the hitter, 0.6 m in
+    // front of it, standing at the start of its run)
+    const t = homeTeam();
+    t.team.place('defense');
+    const L = t.team.players.get('L')!;
+    const P = t.team.players.get('OH2')!;
+    L.place(0.6, 8.15, 0);
+    L.vel.set(2.1, 0, 2.5);
+    P.place(1.06, 6.11, 0);
+    P.vel.set(-2.9, 0, -1.1);
+    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: 1, y: 2.4, z: 4 }, 4.5, L);
+    const crossed = crossings(t, 1.4);
+    expect(t.brain('OH2').job).toBe('attack');
+    expect(crossed).toEqual([]);
+    // and at left back by then: beside the run on its own side
+    expect(LANES.L.sx - L.pos.x).toBeGreaterThan(AI.pipe.clear - 0.3);
+  });
+
   /**
    * Our dig heads for the right sideline, short of the 3 m line's depth, where the setter (in
    * front of it) gets only with a dive: someone runs with it, to play what the dive pops up

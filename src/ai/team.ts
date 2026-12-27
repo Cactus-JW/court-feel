@@ -3789,6 +3789,13 @@ export class TeamAI {
    * one sent back the way it came crossed in front of it a second time, coming in for its run
    * (seed 38 of the match at Club, 2.7 m in front of it: across at 5 m/s, after backing up a dive
    * for their tip; 2 of the 13 crossings left over 40 all-AI matches each at Club, College and Pro).
+   * It goes round the hitter behind it, never round the front: one level with it or behind it,
+   * not yet a body's room (`AI.giveWay.room`) past it on the side it is going to, keeps that room
+   * behind it. (Giving way, two walkers share the room and go round each other whichever way costs
+   * less: from deep behind the hitter, its place at left back in front of it, the libero went
+   * round the front of the hitter waiting at the start of its run, 0.6 m in front of it, seed 29
+   * of the match at Club; and stepping aside for the hitter walking across in front of it to its
+   * run, it came back across in front, seed 22 at College: 2 of the 13.)
    */
   private clearOfPipe(a: Athlete, spot: Spot): Spot {
     const p = this.players.get('OH2');
@@ -3807,7 +3814,16 @@ export class TeamAI {
     }
     // (the far side: no further out than a body inside the side line)
     const far = Math.min(Math.max(run + run - spot.x * s, run + clear), COURT.halfWidth - PLAYER.shoulder);
-    return { x: (this.pipeFar ? far : Math.min(spot.x * s, run - clear)) * s, z: spot.z };
+    const x = this.pipeFar ? far : Math.min(spot.x * s, run - clear);
+    // round behind the hitter, never round the front of it: not yet past it on that side, and not a
+    // body's room in front of it, it keeps a body's room behind it
+    const room = this.ai.giveWay.room;
+    const lx = a.pos.x * s;
+    const px = p.pos.x * s;
+    const pz = p.pos.z * s;
+    const past = Math.sign(lx - px) === Math.sign(x - px) && Math.abs(lx - px) >= room;
+    const z = !past && a.pos.z * s > pz - room ? Math.max(spot.z * s, pz + room) : spot.z * s;
+    return { x: x * s, z: z * s };
   }
   /** this attack of ours the libero stays on the far side of the pipe's run from where it defends (`clearOfPipe`); null: not looked at yet */
   private pipeFar: boolean | null = null;
