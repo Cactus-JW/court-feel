@@ -82,6 +82,12 @@ export const PASSERS: ReadonlySet<Slot> = new Set<Slot>(['OH1', 'OH2', 'L']);
 export const BACK_ROW: ReadonlySet<Slot> = new Set<Slot>(['S', 'L', 'OH2']);
 
 type Spot = { x: number; z: number };
+
+/** the two ways on the floor, from `a` to `b` and from `c` to `d`, cross */
+function crosses(a: Spot, b: Spot, c: Spot, d: Spot): boolean {
+  const side = (p: Spot, q: Spot, r: Spot) => Math.sign((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
 /** formations for the home side (+z); mirrored for the away side */
 const FORM: Record<'receive' | 'defense' | 'offense', Record<Slot, Spot>> = {
   receive: {
@@ -2277,12 +2283,13 @@ export class TeamAI {
     margin = this.ai.pick.libero,
     down?: number,
     reach = 0,
+    skip?: (a: Athlete) => boolean,
   ): Athlete | null {
     if (budget !== undefined && this.liberoGets(p, budget, exclude, exclude2, margin, reach)) return this.players.get('L') ?? null;
     let best: Athlete | null = null;
     let bestT = 1e9;
     for (const [slot, a] of this.players) {
-      if (a === exclude || a === exclude2) continue;
+      if (a === exclude || a === exclude2 || skip?.(a)) continue;
       if (serve && (slot === 'S' || slot === 'MB' || slot === 'OPP')) continue;
       // (a serve is received in lanes: the ball in front of a passer is theirs)
       let t = this.reachTime(a, p, serve ? this.ai.pick.lane : 1);
@@ -2402,6 +2409,27 @@ export class TeamAI {
       clamp((off - B.offEasy) / B.offHard, 0, 1),
       far * (B.run + B.away * away),
     );
+  }
+
+  /**
+   * `a`'s way straight to `to` crosses the run of our pipe hitter as we build our attack: from where
+   * the back-row outside is to where its run starts, and on to where it hits (its lane; `LANES.L`
+   * when no play is called). Not when the back-row outside is `busy` (the one diving for the ball:
+   * there is no pipe). The pipe hitter has right of way on its run: a team-mate backing up a dive
+   * does not run through it, as a collision there kills the attack. ("Fix the remaining libero
+   * crossings too", issue #186: sent to run with the setter diving for our dig at the far
+   * sideline, the libero ran from left back across the court, through the run of the back-row
+   * outside coming in for the pipe, 1.7 m in front of it; in 6 of the 13 crossings left over 40
+   * all-AI matches each at Club, College and Pro, with that run still going or called off on the
+   * way, the libero's speed carrying it on across. Turned down: going round behind the hitter,
+   * from left back to the right sideline about 5 m further, by when the ball has been played.)
+   */
+  private acrossPipe(a: Athlete, to: Spot, busy: Athlete | null): boolean {
+    const p = this.players.get('OH2');
+    if (!p || p === a || p === busy) return false;
+    const lane = this.brains.get(p)?.hitter?.lane ?? laneFor('L', this.side);
+    const start = { x: lane.sx, z: lane.sz };
+    return crosses(a.pos, to, p.pos, start) || crosses(a.pos, to, start, lane);
   }
 
   /** where a team-mate running with a player sent to a ball they may only dive for waits: toward the middle of our court, where the dive pops it up */
@@ -2835,10 +2863,15 @@ export class TeamAI {
             if (setter) setJob(setter, 'set');
             else if (r) {
               setJob(r, 'free');
-              // one they may only dive for: the next closest runs with them, to play what the dive pops up
+              // one they may only dive for: the next closest runs with them, to play what the dive pops
+              // up, but not through our pipe hitter's run: one whose way there crosses it leaves it to
+              // the next (`acrossPipe`)
               if (comingToUs && tDown > 0 && this.reachTime(r, p) > tDown - now - this.ai.scramble) {
-                const two = this.pickReceiver(p, false, r, lt?.athlete ?? null);
-                if (two) setJob(two, 'base', this.popSpot(p), true);
+                const pop = this.popSpot(p);
+                const two = this.pickReceiver(p, false, r, lt?.athlete ?? null, undefined, undefined, undefined, 0, (a) =>
+                  this.acrossPipe(a, pop, r),
+                );
+                if (two) setJob(two, 'base', pop, true);
               }
             }
             // (a good pass is not "coming to us" by the floor test: left alone it would drop at the net)

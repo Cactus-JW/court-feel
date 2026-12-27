@@ -7,7 +7,7 @@ import type { Athlete } from '../src/game/athlete';
 import type { TouchKind } from '../src/game/ballEntity';
 import { idleIntent } from '../src/game/intent';
 import type { MiniRally } from '../src/game/modes/miniRally';
-import { laneFor, SETTER_SPOT, setterTouchY } from '../src/game/plays';
+import { LANES, laneFor, SETTER_SPOT, setterTouchY } from '../src/game/plays';
 import { Rotation } from '../src/game/rotation';
 import { makeBall, stepBall, type V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
@@ -2284,6 +2284,87 @@ describe('the libero keeps out of the pipe (Mini Rally, issue #186)', () => {
     expect(crossed).toEqual([]);
     // and out of the run: beside it, on the side away from the hitter
     expect(L.pos.x - run).toBeGreaterThan(AI.pipe.clear - 0.3);
+  });
+
+  /**
+   * Play `seconds` and list every time the libero crossed from one side of the pipe hitter to the
+   * other in front of it, in its run (`LANES.L`: straight at the net from where it starts), the
+   * libero the one that moved across: the match's own count (tests/match.test.ts, issue #186).
+   */
+  const crossings = (t: ReturnType<typeof homeTeam>, seconds: number) => {
+    const L = t.team.players.get('L')!;
+    const P = t.team.players.get('OH2')!;
+    const run = LANES.L.sz - LANES.L.z;
+    let was = Math.sign(L.pos.x - P.pos.x);
+    let lx = L.pos.x;
+    let px = P.pos.x;
+    const crossed: string[] = [];
+    t.run(seconds, () => {
+      const now = Math.sign(L.pos.x - P.pos.x);
+      // (the home side's net is at z 0: in front of the hitter is nearer it)
+      const ahead = P.pos.z - L.pos.z;
+      const moved = Math.abs(L.pos.x - lx) > Math.abs(P.pos.x - px);
+      if (now !== 0 && now !== was && moved && ahead > 0 && ahead < run)
+        crossed.push(`${t.s.sim.simTime.toFixed(2)} s, ${ahead.toFixed(1)} m in front of it`);
+      if (now !== 0) was = now;
+      lx = L.pos.x;
+      px = P.pos.x;
+    });
+    return crossed;
+  };
+
+  /**
+   * Our dig heads for the right sideline, short of the 3 m line's depth, where the setter (in
+   * front of it) gets only with a dive: someone runs with it, to play what the dive pops up
+   * (`AI.scramble`). From the places of seed 30 of the match at College, 225.6 s; when
+   * `pipeDives`, deeper, with the back-row outside the one diving for it. Who was sent to run with
+   * the one diving, and who dived, in the first 0.3 s.
+   */
+  const scramble = (pipeDives = false) => {
+    const t = homeTeam();
+    t.team.place('defense');
+    const at: Record<string, [number, number]> = {
+      S: pipeDives ? [1.1, 0.9] : [1, 2.5],
+      OH1: [-3.17, 0.48],
+      MB: [-2.67, 0.45],
+      OPP: [1.8, 5.82],
+      OH2: [-1.07, 8.8],
+      L: [-3.47, 5.77],
+    };
+    for (const [slot, [x, z]] of Object.entries(at)) t.team.players.get(slot as Slot)!.place(x, z, 0);
+    const O = t.team.players.get('OPP')!;
+    const to = pipeDives ? { x: 3.5, y: 0.75, z: 6.5 } : { x: 4.76, y: 0.75, z: 4.6 };
+    t.touch('dig', 1, { x: 3.1, y: 0.7, z: 5.8 }, to, pipeDives ? 1.8 : 1.5, O);
+    const backups = new Set<Slot>();
+    const divers = new Set<Slot>();
+    t.run(0.3, () => {
+      for (const slot of SLOTS) {
+        const b = t.brain(slot);
+        if (b.job === 'base' && b.run && Math.hypot(b.spot.x - to.x, b.spot.z - to.z) < 1.5) backups.add(slot);
+        if (b.job === 'free') divers.add(slot);
+      }
+    });
+    return { t, backups, divers };
+  };
+
+  it("a team-mate running with one who dives for our second ball goes there without running through the pipe hitter's run in front of it: one whose way crosses it leaves it to the next closest", () => {
+    // (seed 30 of the match at College: the libero, at left back, was sent across the court to
+    // the right sideline with the setter diving there, through the run of the back-row outside
+    // coming in for the pipe, 1.7 m in front of it; 6 of 13 crossings in 40 matches at each of
+    // Club, College and Pro were such a run, under way or called off on the way)
+    const { t, backups, divers } = scramble();
+    expect([...divers]).toEqual(['S']);
+    // somebody still runs with the setter (here the back-row outside itself, the next closest: no pipe this time)
+    expect(backups.size).toBeGreaterThan(0);
+    // and not across the pipe: no libero crossing in front of the hitter
+    expect([...backups]).not.toContain('L');
+    expect(crossings(t, 1.0)).toEqual([]);
+  });
+
+  it('with our back-row outside the one diving there is no pipe to keep out of: the libero runs with it across the court as before', () => {
+    const { divers, backups } = scramble(true);
+    expect([...divers]).toEqual(['OH2']);
+    expect([...backups]).toEqual(['L']);
   });
 });
 
