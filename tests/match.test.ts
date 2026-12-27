@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, CONTACT, COURT, MATCH, PLAYER, SERVE, type PositionId, type Settings } from '../src/config';
+import { AI, CONTACT, COURT, MATCH, PLAYER, SERVE, type LevelId, type PositionId, type Settings } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
 import type { CallSheetView } from '../src/game/callRuns';
 import type { ContactEvent } from '../src/game/contact';
@@ -986,8 +986,8 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
     sx: number;
     laneX: number;
   }
-  const rotationOne = (side: Side, seed: number, free: boolean, rallies: number) => {
-    const h = headlessGame('match', 'L', seed, { autoUser: true });
+  const rotationOne = (side: Side, seed: number, free: boolean, rallies: number, level?: LevelId) => {
+    const h = headlessGame('match', 'L', seed, { autoUser: true, level });
     const match = h.mode as Match;
     match.freeAtToss = free;
     match.newMatch(-side as Side);
@@ -1116,12 +1116,12 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
   };
   type Run = ReturnType<typeof rotationOne>;
   const runs = new Map<string, Run>();
-  /** the same runs for the tests below: two seeds, both rules, both teams */
-  const played = (side: Side, free: boolean) => {
-    const key = `${side} ${free}`;
+  /** the same runs for the tests below: two seeds, both rules, both teams, at the level a match is played at (Club) unless one is picked */
+  const played = (side: Side, free: boolean, level?: LevelId) => {
+    const key = `${side} ${free} ${level}`;
     let r = runs.get(key);
     if (!r) {
-      const all = [3, 11].map((seed) => rotationOne(side, seed, free, 24));
+      const all = [3, 11].map((seed) => rotationOne(side, seed, free, 24, level));
       r = all.reduce((a, b) => {
         for (const k of Object.keys(a) as (keyof Run)[]) {
           const v = a[k];
@@ -1134,16 +1134,20 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
     }
     return r;
   };
-  const CASES = [
-    ['our team, under the trial rule', 1, true],
-    ['our team, by the book', 1, false],
-    ['their team, under the trial rule', -1, true],
-  ] as const;
+  // (and at Pro, which plays fastest and is the one level that triple blocks: `AI.wing.triple`)
+  const CASES: readonly (readonly [string, Side, boolean, LevelId | undefined])[] = [
+    ['our team, under the trial rule', 1, true, undefined],
+    ['our team, by the book', 1, false, undefined],
+    ['their team, under the trial rule', -1, true, undefined],
+    ['our team, under the trial rule, at Pro', 1, true, 'pro'],
+    ['our team, by the book, at Pro', 1, false, 'pro'],
+    ['their team, under the trial rule, at Pro', -1, true, 'pro'],
+  ];
 
   it.each(CASES)(
     "the opposite's first ball is the left pin's and the outside at 2's the right pin's: each runs in from its own pin, on one of that pin's routes, and nearly every set is hit: %s",
-    (_, side, free) => {
-      const r = played(side, free);
+    (_, side, free, level) => {
+      const r = played(side, free, level);
       expect(r.sets).toBeGreaterThan(30);
       // (the left pin's ball is the one a setter gives most: `AI.setWeight.outside`)
       expect(r.toOpp / r.sets).toBeGreaterThan(0.25);
@@ -1170,8 +1174,8 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
 
   it.each(CASES)(
     'nobody crosses the court for it: from the whistle to our first set (or the touch that sends our first ball over without one) the opposite stays on the left and the outside at 2 on the right: %s',
-    (_, side, free) => {
-      const r = played(side, free);
+    (_, side, free, level) => {
+      const r = played(side, free, level);
       expect(r.oppRight.length).toBeGreaterThan(30);
       // (the middle of the court; along the net to the right pin the opposite went 8 m across, round the back 7 m)
       expect(Math.max(...r.oppRight)).toBeLessThan(0);
@@ -1188,8 +1192,8 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
    */
   it.each(CASES)(
     'once our first ball is over the net they go back to their usual sides: the opposite blocks only on the right and the outside at 2 only on the left (but as the third blocker in a triple block on the other pin), most have changed by their set, and on the way they go round their team-mates, not through them: %s',
-    (_, side, free) => {
-      const r = played(side, free);
+    (_, side, free, level) => {
+      const r = played(side, free, level);
       expect(r.oppBlocks.length + r.ohBlocks.length).toBeGreaterThan(20);
       for (const b of r.oppBlocks) if (!b.third) expect(b.x, 'the opposite blocks at').toBeGreaterThan(0);
       for (const b of r.ohBlocks) if (!b.third) expect(b.x, 'the outside at 2 blocks at').toBeLessThan(0);
