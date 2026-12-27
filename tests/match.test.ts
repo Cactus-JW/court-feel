@@ -620,18 +620,24 @@ describe('the match: your run (the approach assist and the run-up guide) goes by
     let onCourt = false;
     let rallies = 0;
     let was = '';
+    // our set or attack while you are off: the ball the assist would run you on for
+    let ours = false;
     g.run(60, () => {
       // (their serve only: when we win it back you rotate, and are on again)
       if (g.match.benched(1) !== me) return true;
       if (g.inside.phase === 'live') {
         run ||= g.match.userAttack() !== null;
         onCourt ||= Math.abs(me.pos.x) < COURT.halfWidth;
+        const lt = g.sim.ball.lastTouch;
+        ours ||= lt?.side === 1 && (lt.kind === 'set' || lt.kind === 'spike' || lt.kind === 'tip');
       }
       if (g.inside.phase === 'dead' && was === 'live') rallies++;
       was = g.inside.phase;
-      return rallies >= 2;
+      // (to the end of the first rally with one: two rallies played at Pro took 2 s, and timed out with other files)
+      return rallies >= 1 && ours;
     });
     expect(rallies).toBeGreaterThanOrEqual(1);
+    expect(ours).toBe(true);
     expect(run).toBe(false);
     expect(onCourt).toBe(false);
   });
