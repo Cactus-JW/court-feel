@@ -523,8 +523,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
    coverage spots. The libero keeps out of the pipe: while its team builds
    an attack it stands beside the back-row hitter's run, never in it, on the
    side it passed from (one that passed in the run steps out of it away from
-   the hitter, never across in front of them), and goes back to left back
-   once the ball is over the net. A soft ball into a well-formed block can come back off the
+   the hitter, never across in front of them; one running across it as the
+   attack starts carries on out of it the way it was going; it passes the
+   hitter behind, never in front), and goes back to left back once the ball
+   is over the net. Nobody backing up a dive for the second ball runs through
+   that run: the next closest goes. A soft ball into a well-formed block can come back off the
    hands for the cover to dig up and attack again (out of system), and the AI
    never misses a serve (yours still can). Win or
    lose the point. "Your ball!"
