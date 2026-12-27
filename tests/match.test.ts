@@ -786,7 +786,9 @@ describe('the match: between points', () => {
     expect(g.run(8, () => g.inside.phase === 'serve')).toBe(true);
     atTheWhistle();
     // and after a point, a side-out each time: the next server was at the net, and goes back there on their feet
-    for (let i = 0; i < 12 && seen.size < 2; i++) {
+    // (until both serves have been seen. At Club about one serve in ten is a jump serve: up to 60
+    // points, where 12 were enough when most serves were jump serves; here the first came on point 28)
+    for (let i = 0; i < 60 && seen.size < 2; i++) {
       g.inside.endPoint(-g.match.servingSide as Side);
       const next = g.match.server(g.match.servingSide);
       expect(biggestStep(g, [next]), `the server after point ${i + 1}`).toBeLessThan(0.3);
@@ -1537,7 +1539,8 @@ describe('the match: blockers do not change sides when they need not (issue #186
   it("the serving team's front row is on its blocking sides from the whistle: none of them passes another along the net around the serve", () => {
     // (while the serving team lined up in rotational order its three blockers changed places at
     // the net as the serve was hit, through each other: 141 times in 88 serves, measured on
-    // a9f6db8. The serving team has no order to keep: FIVB 7.4)
+    // a9f6db8. The serving team has no order to keep: FIVB 7.4. Two matches of three minutes: at
+    // Club two and a half minutes held 19 serves, three hold 23)
     let serves = 0;
     const passed: string[] = [];
     for (const seed of [3, 11]) {
@@ -1547,7 +1550,7 @@ describe('the match: blockers do not change sides when they need not (issue #186
       let was = inside.phase;
       let hit = -1;
       const before = new Map<string, number>();
-      for (let f = 0; f < 60 * 150; f++) {
+      for (let f = 0; f < 60 * 180; f++) {
         h.frame();
         const now = h.sim.simTime;
         if (was !== 'serve' && inside.phase === 'serve') {
@@ -1629,8 +1632,9 @@ describe("the match: the receiving team's order at the serve, by the book: until
   });
 
   it("the passers' call of a jump serve is not lost to it: back in order, Jump serve · step back is up again", () => {
-    // (a seed whose first server has a jump serve in mind)
-    const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find(
+    // (a seed whose first server has a jump serve in mind. At Club about one server in ten has: the
+    // first 30 seeds are looked at, where 12 were enough when most serves were jump serves)
+    const seed = Array.from({ length: 30 }, (_, i) => i + 1).find(
       (n) => (start('OH', { seed: n, serve: -1, free: false }).inside as unknown as { kindNext: string }).kindNext === 'jump',
     );
     expect(seed).toBeDefined();
