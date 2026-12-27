@@ -9,6 +9,7 @@ On a phone or tablet the game shows on-screen controls: a joystick under the lef
 - `touch-stick` moves the athlete with the left-thumb stick, and runs the approach when pushed out to the ring.
 - `touch-jump` loads a jump while JUMP is held and takes off on release.
 - `touch-hit` winds up while a finger is down on the right half in the air, aims by dragging, and swings on release.
+- `touch-lesson-jump` keeps JUMP a JUMP while a lesson waits for the jump, so a thumb that let go too soon can hold it again.
 - `touch-replay` hides the stick and the buttons during a replay, and a touch skips the replay and presses nothing.
 - `touch-top-row` calls a set or a route, calls a play on the wheel, toggles the opposing block and pauses.
 - `touch-setting` chooses Auto, On or Off for `Touch controls`, in the Controls tab of Settings.
@@ -35,6 +36,7 @@ Preconditions:
 - **Stick.** Put the left thumb down and push it up to the ring. Run `court touch start 1 160 300`, `court touch move 1 160 210`, `court step 0.3` and `court state`. `game.stick` is `{"x":0,"y":1,"sprint":true}` and `game.me.z` is lower than before: the athlete is running at the net.
 - **Jump.** Hold JUMP, then let go. Run `court touch start 2 .t-jump`, `court step 0.1` and `court state`: `game.me.state` is `load` and `game.held` is `["Space"]`. Run `court touch end 2`, `court step 0.05` and `court state`: `game.me.state` is `air`.
 - **Hit.** In the air the whole right half is HIT. Put a finger down there, drag to aim, then lift. Run `court touch start 3 560 140`, `court touch move 3 640 150`, `court step 0.05` and `court state`: `game.me.action` is `windup`, `game.held` is `["Mouse0"]` and `game.yaw` is no longer `0`. Run `court shot touch-windup`. Run `court touch end 3`, `court step 0.05` and `court state`: `game.me.action` is `swing`. Lift the stick thumb: `court touch end 1`.
+- **Lesson jump.** Let go of JUMP too soon in the together rep, then hold it again. Lift every finger, then run `court open '?tutorial=1'`, `court clock manual`, `court shot lesson`, `court touch start 1 160 300`, `court touch move 1 160 210`, `court step 20 --until 'g.tutorial.director.beat==="plant"'`, `court touch start 2 .t-jump`, `court step 0.05`, `court touch end 2` and `court step 1`: the cue reads `JUMP` `Keep holding`, `game.me.state` is `load`, time stands still and HIT does not glow. Run `court touch start 3 .t-jump`, `court step 0.05` and `court state`: `game.held` is `["Space"]` (not `Mouse0`). Run `court step 2`: `game.me.state` is `air` and the cue asks for the draw. Lift both: `court touch end 3`, `court touch end 1`.
 - **Camera.** There is no camera button on a phone: it is `View` in the pause menu (see **Pause**).
 - **Opposing block.** Tap `VS BLOCK`. Run `court touch start 4 '.touch [data-btn="vsblock"]'`, `court touch end 4` and `court step 0.05`. The state line shows a title ending `· block: single`.
 - **Pause.** Tap the pause button. Run `court touch start 5 .t-pause` and `court touch end 5`. The state line after the first command shows `"screen":"paused"`. Run `court state`: `pauseMenu.keys` lists the touch controls, starting `"Left thumb: Push the stick out to the ring to run the approach"` and `"JUMP: Hold to load, release to take off"`, and `pauseMenu.quick` is `{"View":"First person","Touch aim sensitivity":"1.00","Volume":"80%"}`.
@@ -49,11 +51,11 @@ Preconditions:
 - When the set marker over a hitter (`.set-to`) would rise into the top bar, the score line, or the drill's message or call line while they show, it stops just under them. It rises higher only beside a message, never into the bar.
 - `court tap` works on menu controls only. The pad's buttons take no pointer events of their own (the pad reads every touch by position), so `court tap .t-jump` times out. Use `court touch start <id> <selector>` and `court touch end <id>`.
 - The set-call chips and the other top-row buttons for a drill are built on the first frame after it starts. On the manual clock, run the recipe's `court shot` (or a `court step`) before touching them, or `court touch start` finds no chip.
-- Touch ids are fingers. A finger stays down across commands until its `end`. `court open` lifts them all. Reuse an id only after its `end`.
+- Touch ids are fingers. A finger stays down across commands until its `end`. `court open` lifts them all. Reuse an id only after its `end`. Lift every finger before you `open` again: Chromium can remember one left down across the load, and then no touch reaches the page.
 - Coordinates in the recipe are for the 844x390 session. Selectors do not depend on the size.
 - The stick reads the thumb's movement on the next `court step`, like a key.
 - The hit swing in the recipe meets no ball. It proves the controls, not a graded contact. A graded touch rep needs the timing of a real approach.
-- On the ground a finger on the right half aims without hitting. Only while loading or in the air is the whole right half HIT. On the ground, hit with `court touch start <id> .t-hit`.
+- On the ground a finger on the right half aims without hitting. Only while loading or in the air is the whole right half HIT. (JUMP stays JUMP while a lesson waits for the jump.) On the ground, hit with `court touch start <id> .t-hit`.
 - The helper cannot rotate the phone, so the "Turn your phone sideways" message in portrait is not drivable. Haptics and fullscreen cannot be observed here.
 - With `Touch controls` set to `Off` the pad is gone but the menus still take taps. The recipe leaves the setting on Auto.
 - On a touch session the gold buttons have no key cap, so `role=button[name="PLAY"]` and `role=button[name="RESUME"]` do match here. On a desktop session they do not. The recipe uses `.view.on .panel-foot .play-btn` and `.pause .play-btn`, which work on both.

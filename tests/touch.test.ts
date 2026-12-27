@@ -60,10 +60,13 @@ const BUTTONS: Record<string, { x: number; y: number; r: number }> = {
   pass: { x: W - 160, y: H - 166, r: 32 },
 };
 
-function rig(opts: { airborne?: () => boolean; wantsSet?: () => boolean; blockKey?: () => string | null | undefined } = {}) {
+function rig(
+  opts: { airborne?: () => boolean; asksJump?: () => boolean; wantsSet?: () => boolean; blockKey?: () => string | null | undefined } = {},
+) {
   const input = new FakeInput();
   const pad = new TouchPad(input, {
     airborne: opts.airborne ?? (() => false),
+    asksJump: opts.asksJump ?? (() => false),
     wantsSet: opts.wantsSet ?? (() => false),
     blockKey: opts.blockKey ?? (() => undefined),
     slideKeys: BLOCK_SLIDE_KEYS,
@@ -224,6 +227,21 @@ describe('touch pad: hold buttons', () => {
     expect(bl.button).toBe('block');
     expect(input.isDown('Mouse2')).toBe(true);
     expect(input.isDown('Space')).toBe(false);
+  });
+
+  it('while the lesson asks for the jump, JUMP is JUMP in the load too: let go and pressed again, it loads on', () => {
+    let asks = true;
+    const { input, pad } = rig({ airborne: () => true, asksJump: () => asks });
+    const j = BUTTONS.jump;
+    expect(pad.begin(1, j.x, j.y, 0).button).toBe('jump');
+    expect(input.isDown('Space')).toBe(true);
+    expect(input.isDown('Mouse0')).toBe(false);
+    pad.end(1);
+    // the rest of the right half is HIT as ever, and so is JUMP once the lesson has its jump
+    expect(pad.begin(2, 650, 150, 0).button).toBe('hit');
+    pad.end(2);
+    asks = false;
+    expect(pad.begin(3, j.x, j.y, 0).button).toBe('hit');
   });
 
   it('rolling the thumb from JUMP onto HIT takes off and winds up, then aims; lifting swings', () => {

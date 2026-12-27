@@ -108,7 +108,7 @@ export interface TouchHost {
   readonly events: Pick<Emitter<GameEvents>, 'on'>;
   readonly hud: Pick<Hud, 'keyLabels' | 'collarSweet' | 'touch' | 'scoreShort' | 'callView'>;
   readonly fx: Pick<Effects, 'audio' | 'replaying' | 'endReplay' | 'pointAvailable'>;
-  readonly tutorial: Pick<Tutorial, 'active' | 'teaching' | 'serving' | 'quiet' | 'stuck' | 'requestSkip'>;
+  readonly tutorial: Pick<Tutorial, 'active' | 'teaching' | 'serving' | 'quiet' | 'asksJump' | 'stuck' | 'requestSkip'>;
   readonly settings: Settings;
   readonly simTime: number;
   readonly me: Athlete;
@@ -446,6 +446,7 @@ export class TouchControls {
     const input = this.g.input;
     this.pad = new TouchPad(input, {
       airborne: () => this.g.me.state === 'air' || this.g.me.state === 'load',
+      asksJump: () => this.g.tutorial.asksJump(),
       wantsSet: () => this.g.contact.wantsSet(this.g.me),
       blockKey: () => {
         const me = this.g.me;
@@ -640,14 +641,15 @@ export class TouchControls {
     // JUMP: load ring (same read-out as the HUD ring)
     const load = me.state === 'load' ? clamp01((me.loadT - PLAYER.loadMin * 0.5) / (PLAYER.loadMax - PLAYER.loadMin * 0.5)) : -1;
     this.setRing(this.jumpRing, load);
-    // HIT: wind-up charge, and a "ready" glow while airborne (the whole right half is HIT now)
+    // HIT: wind-up charge, and a "ready" glow while airborne (the whole right half is HIT now), but not while a lesson
+    // waits for JUMP: the glow would point at the wrong button
     const wind = me.action?.kind === 'windup' ? me.action : null;
     const charge = wind ? ContactSystem.chargeFor(g.simTime - wind.t0) : -1;
     this.setRing(this.hitRing, charge);
     if (charge >= 1 && this.lastCharge < 1) this.buzz(12);
     this.lastCharge = charge;
     const air = me.state === 'air' || me.state === 'load';
-    this.buttons.get('hit')!.classList.toggle('ready', air && TOUCH.airHitAnywhere && !wind);
+    this.buttons.get('hit')!.classList.toggle('ready', air && TOUCH.airHitAnywhere && !wind && !g.tutorial.asksJump());
     this.buttons.get('hit')!.classList.toggle('sweet', g.hud.collarSweet);
     this.skipBtn.classList.toggle('nudge', g.tutorial.stuck());
     // tutorial: the chip left of pause, and the buttons the current step is not teaching go quiet
