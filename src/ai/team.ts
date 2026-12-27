@@ -2726,8 +2726,14 @@ export class TeamAI {
             for (const slot of ['OH1', 'OPP'] as const) {
               const w = this.players.get(slot);
               const home = this.formSpot('defense', slot);
-              if (w && !jobs.has(w))
-                setJob(w, 'block', { x: Math.sign(home.x) * Math.min(Math.abs(home.x), this.ai.wing.bunch), z: home.z });
+              const spot = { x: Math.sign(home.x) * Math.min(Math.abs(home.x), this.ai.wing.bunch), z: home.z };
+              // (one still on the far side of our middle at the net, changing sides after our first
+              // ball, runs round behind the middle as anyone does, and blocks once it is on its own
+              // side: as a blocker at the net it kept its line into the middle and stood at its
+              // shoulder until their set, a match at Pro, #183)
+              const mb = this.players.get('MB');
+              const across = !!w && !!mb && Math.abs(mb.pos.z) < this.ai.giveWay.net && (mb.pos.x - w.pos.x) * (spot.x - mb.pos.x) > 0;
+              if (w && !jobs.has(w)) setJob(w, across ? 'base' : 'block', spot, across);
             }
         }
       } else if (lt?.kind === 'serve') {

@@ -10,6 +10,7 @@ import { moveTo } from '../src/ai/brain';
 import { giveWay, shoulderToShoulder, type Mate } from '../src/ai/giveWay';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { headlessGame } from './headlessGame';
+import { scene } from './scene';
 
 const DT = 1 / SIM.hz;
 
@@ -259,6 +260,32 @@ describe('blockers do not stand in each other (#52; issue #186: "then fix the ov
     // (they stood 0.1 to 0.3 m apart: two loading their jumps for the same ball, a middle walking into an outside who had just landed)
     expect(nearest).toBeGreaterThan(PLAYER.shoulder - 0.01);
   }, 60_000);
+
+  it('their setter calls HIGH! with our outside at the net on the far side of our middle (changing sides after our first ball, a match at Pro): it goes round behind the middle to bunch in on its own side, never held at its shoulder', () => {
+    const s = scene({ seed: 3, touches: 'none' });
+    const us = s.team(1, { place: 'defense' });
+    const them = s.team(-1, { place: 'offense' });
+    const middle = us.players.get('MB')!;
+    const outside = us.players.get('OH1')!;
+    // their dig goes up off the net, and their setter calls it HIGH!: our wings bunch in (`AI.wing.bunch`)
+    s.send(
+      { from: { x: 0, y: 1, z: -6 }, to: { x: -3, y: 2.5, z: -4 }, apex: 6 },
+      { athlete: them.players.get('L')!, kind: 'dig', side: -1 },
+    );
+    them.read = { touch: s.sim.ball.lastTouch!, setter: them.players.get('S')!, call: 'out', zone: 'out', at: { x: -3, z: -4 }, off: 4 };
+    // our middle at the net in the middle of it, our outside at its shoulder on the right (+x): its place is on the left
+    middle.place(0, 0.45, Math.PI);
+    outside.place(0.6, 0.45, Math.PI);
+    let nearest = Infinity;
+    s.run(1.8, () => {
+      nearest = Math.min(nearest, Math.hypot(outside.pos.x - middle.pos.x, outside.pos.z - middle.pos.z));
+      return false;
+    });
+    // (it stood at the middle's shoulder until their set, 2 s)
+    expect(outside.pos.x).toBeLessThan(-AI.wing.bunch + 0.3);
+    expect(Math.abs(outside.pos.z)).toBeLessThan(AI.giveWay.net);
+    expect(nearest).toBeGreaterThan(PLAYER.shoulder - 0.01);
+  });
 
   it('an outside caught on the wrong side of its middle as their pass goes up goes round behind it to its own side, and is there for their attack', () => {
     for (const seed of [3, 5, 7]) {
