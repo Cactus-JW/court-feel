@@ -1200,7 +1200,7 @@ export const CHARACTER = {
     along: 0.6,
     apart: 0.07,
     catchUp: 6,
-    held: 0.05,
+    held: 0.042,
     give: 0.11,
     giveLead: 0.07,
     reach: [0.16, 0.3] as const,

@@ -191,6 +191,17 @@ describe('a float taken with the hands: the hands (`CHARACTER.fingers`)', () => 
     }
   });
 
+  it('...but it is off them again within about a twentieth of a second: a touch, not a catch', () => {
+    // (MatusGib, 2026-12-27: "receiving with your fingers, the contact is too long")
+    for (const d of all) {
+      let on = 0;
+      take({ ...d, watch: 0.3 }, (f) => {
+        if (f.t >= 0 && Math.min(...handSkin(f.v).map((side) => nearest(side, f.drawn))) < 0.02) on += DT;
+      });
+      expect(on, JSON.stringify(d)).toBeLessThan(0.065);
+    }
+  });
+
   it('the hands are up before the press, so late as it is they still get to the ball while it is there', () => {
     for (const d of [mid, low, deep, right])
       for (const lead of [0.13, 0.08]) {
