@@ -3456,7 +3456,7 @@ export class AthleteView {
     if (!its) return out;
     if (back) this.flatOut = approach(this.flatOut, 0, dt / DIVE.handsTime);
     // under the ball until it is played or down, and then along with the body
-    this.flatOn ||= played || (!!this.flight && this.flight.landT <= tr);
+    this.flatOn ||= played || !!lunge.beside || (!!this.flight && this.flight.landT <= tr);
     if (this.flatOn) this.bodyToWorld(this.flatAt.x, 0, this.flatAt.z, out).add(a.rpos);
     else {
       const at = handSpot(a.rpos, a.ryaw, a.height, u, lunge.side, lunge.ball, _flat);

@@ -9,6 +9,7 @@ import type { BallEntity, Touch, TouchKind } from './ballEntity';
 import { blockFacing, blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
 import { inJoustReach, joustRelease, pushStrength, pushTiming, swipes, winChance, type Joust } from './joust';
 import { crossingAt } from './netLimits';
+import { diveSpeedAfter } from './dive';
 import { handSpot, type Lunge } from './pancake';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
 import {
@@ -47,9 +48,9 @@ import {
 
 /** a moment too short to matter (s): two times this close are the same step */
 const EPS = 1e-6;
-
 /** touches that send the ball to the other team */
 const SENT_OVER: ReadonlySet<TouchKind> = new Set<TouchKind>(['serve', 'spike', 'tip']);
+
 export interface ContactEvent {
   athlete: Athlete;
   kind: TouchKind;
@@ -627,7 +628,6 @@ export class ContactSystem {
     return act;
   }
 
-  /** the hands went up for our own ball and met nothing: a miss, told once, if it is in play and no team-mate has hit it over since */
   /** where a joust's hands go: to the ball they get to, or up in front of the body (`CONTACT.joust.open`) */
   private joustHands(a: Athlete, act: Action, to: { at: V3 } | null): void {
     act.open = !to;
@@ -640,6 +640,7 @@ export class ContactSystem {
     act.contactPoint.set(a.pos.x + f.x * O.ahead, a.pos.y + a.standReach - O.under, a.pos.z + f.z * O.ahead);
   }
 
+  /** the hands went up for our own ball and met nothing: a miss, told once, if it is in play and no team-mate has hit it over since */
   private missJoust(a: Athlete, act: Action): void {
     const { ball } = this.host;
     const { lastTouch } = ball;
@@ -673,9 +674,9 @@ export class ContactSystem {
       a.endAction();
       return;
     }
-    if (act.miss) return;
     const to = act.miss ? null : this.joustAt(a);
     this.joustHands(a, act, to);
+    if (act.miss) return;
     // (nor will it: it has dropped past the hands. Told now, as it may be on the floor before they are)
     if (!to && h.ball.vel.y < 0 && h.ball.pos.y < a.pos.y + a.standReach) this.missJoust(a, act);
     if (!to || this.joust || h.ball.speed() > CONTACT.joust.fast) return;
@@ -1467,6 +1468,34 @@ export class ContactSystem {
     return Math.hypot(p.x + v.x * u - lunge.at.x, p.z + v.z * u - lunge.at.z) <= CONTACT.pancake.under ? u : null;
   }
 
+  /**
+   * After the ball's step: it has just gone down right beside a diver's hand (`CONTACT.pancake.beside`). It has touched the
+   * floor, so the point is over and it is nobody's touch, but it comes up off the hand as a saved one does
+   */
+  besideTheHand(athletes: readonly Athlete[]): void {
+    const { ball, simTime } = this.host;
+    const e = ball.deadT === simTime ? ball.events.find((x) => x.kind === 'floor') : undefined;
+    if (!e) return;
+    const { beside, carry } = CONTACT.pancake;
+    const D = PLAYER.pancake;
+    const a = athletes.find(
+      ({ state, stateT, lunge, action }) =>
+        state === 'dive' &&
+        lunge &&
+        action?.kind === 'pass' &&
+        !action.resolved &&
+        stateT > D.down - beside.soon &&
+        stateT < D.stays &&
+        Math.hypot(e.x - lunge.at.x, e.z - lunge.at.z) < beside.off,
+    );
+    if (!a) return;
+    a.lunge!.beside = true;
+    const { v, w } = ball.state;
+    const out = { x: v.x * carry, y: 0, z: v.z * carry };
+    this.diveOut(a, v, 1, out);
+    ball.hit(out, { ...w }, 0, simTime);
+  }
+
   /** the platform swung out to side `s` (+1 right, -1 left), the feet where they are: lower, and level with the hips */
   sidePlatformPoint(a: Athlete, s: 1 | -1, out: THREE.Vector3): THREE.Vector3 {
     const f = dirFromYaw(a.yaw, _f);
@@ -1496,6 +1525,30 @@ export class ContactSystem {
   diveArms(a: Athlete): number {
     return this.passReach(a) + CONTACT.diveOut.reach;
   }
+
+  /** a dive on both arms begun `wait` s from now along `yaw` gets to the ball before it is down: that dive, flown ahead against the ball's own flight */
+  bothArmsReach(a: Athlete, yaw: number, wait: number): boolean {
+    const h = this.host;
+    const pred = h.ball.ensurePrediction(h.env);
+    if (pred.landT < 0) return false;
+    const f = dirFromYaw(yaw, _f);
+    const dt = 1 / SIM.hz;
+    const r = this.diveArms(a);
+    let v = Math.max(0, a.vel.x * f.x + a.vel.z * f.z);
+    let went = 0;
+    for (let t = dt; h.simTime + wait + t <= pred.landT; t += dt) {
+      v = diveSpeedAfter(v, t, dt);
+      went += v * dt;
+      const p = smooth01(t / PLAYER.diveDown);
+      const out = went + lerp(PLAYER.diveHands, PLAYER.diveArm, p);
+      this._arms.x = a.pos.x + a.vel.x * wait + f.x * out;
+      this._arms.y = lerp(lowPlatform(a), CONTACT.diveLow, p);
+      this._arms.z = a.pos.z + a.vel.z * wait + f.z * out;
+      if (this.fromArms(this._arms, pred.posAt(h.simTime + wait + t, this._b)) <= r) return true;
+    }
+    return false;
+  }
+  private _arms: V3 = { x: 0, y: 0, z: 0 };
 
   /**
    * A dive goes down on one hand instead for a ball further than this past the middle of both arms (m). A float only past

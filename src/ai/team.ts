@@ -768,17 +768,23 @@ export class TeamPlayer implements Brain {
           reacted && far && floor.t >= PLAYER.pancake.down && floor.t <= this.ai.dive.flat
             ? planPancake(a, a.yaw, floor, Math.PI, 0, 1)
             : null;
-        const lunge = flat && lungeAt(flat, floor);
-        if (flat && flat.miss <= CONTACT.pancake.under / 2 && a.dive(flat.yaw, lunge)) {
+        if (flat && flat.miss <= CONTACT.pancake.under / 2 && a.dive(flat.yaw, lungeAt(flat, floor))) {
           a.startAction('pass', now);
           return;
         }
         // (one just beyond the hands: dived for at the last moment the arms still get all the way
         // out; one arm reaches further still, `CONTACT.diveOut.reach`, a scrape that barely keeps it up)
+        // (the way both arms go, or a hand flat on the floor for one they do not get to: saved or not, that is what a player tries then)
+        const go = () => {
+          const way = yawFromDir(dx, dz);
+          if (g.contact.bothArmsReach(a, way, 0)) return a.dive(way);
+          const one = flat ?? planPancake(a, a.yaw, floor, Math.PI, 0, 1);
+          return a.dive(one.yaw, lungeAt(one, floor));
+        };
         const short = (T <= PLAYER.diveDown ? this.ai.dive.stretch : this.ai.dive.fit) + CONTACT.diveOut.reach;
         if (reacted && T <= PLAYER.diveDown + this.ai.dive.early && reach - dl < this.ai.dive.fit && dl - reach < short) {
           // (not into the boards or a post: then it plays it on its feet if it can)
-          if (a.dive(yawFromDir(dx, dz))) {
+          if (go()) {
             a.startAction('pass', now);
             return;
           }
@@ -798,7 +804,7 @@ export class TeamPlayer implements Brain {
           dl - reach < this.ai.dive.anywayFar
         ) {
           // (not into the boards or a post: then it plays it on its feet if it can)
-          if (a.dive(flat?.yaw ?? yawFromDir(dx, dz), lunge)) {
+          if (go()) {
             a.startAction('pass', now);
             return;
           }
