@@ -386,10 +386,13 @@ screen show them. Only your player uses them; AI players keep the defaults.
    before their moment, timed off the coach's toss (in the Mini Rally, off our
    pass, for the set your call would get), so the run is shown before the
    setter touches the ball, and the path to the spot is on the floor from then
-   too. The Mini Rally has them for any set to you (off your own pass or dig as
-   well); when the set goes to someone else, your run still plays out, as a
-   hitter's decoy run would. A pass that won't reach the setter shows only
-   where your run starts. Target zones follow your position: line
+   too. The Mini Rally has them on every pass you can be set off (your own pass
+   or dig as well, and a HIGH! one), wherever you stand: until you are at your
+   run's start they keep the time of a run from there. They do not say who the
+   set goes to: every hitter runs on every pass, and when it goes to someone
+   else your run still plays out, as a hitter's decoy run would. A pass nobody
+   can set you off (HELP!, a middle on a HIGH! pass) shows only where your run
+   starts. Target zones follow your position: line
    and cross are mirrored for the opposite, and the middle aims at zone 1 or 5.
 
    Press **B** to practise hitting around a block: **single** puts an opposing

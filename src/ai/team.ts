@@ -2137,13 +2137,41 @@ export class TeamAI {
     const lane = call ?? (semi && !dBall ? this.semiRun(pick.a) : null) ?? base;
     const y = attackHeight(pick.a);
     // off a bad pass the setter can only put up a high ball
-    const high = outOfSystem;
-    const off = offNet(g.ball.pos, s);
-    const spot = high ? highSpot(lane, off, s) : lane;
-    const apex = high ? highApex(y + Math.max(lane.apexAbove, base.apexAbove), off) : laneApex(lane, g.ball.pos, y);
+    if (outOfSystem) return { ...this.highSet(lane, base, g.ball.pos, y, pick.lane === 'L' || dBall), hitter: pick.a };
+    return { target: { x: lane.x, y, z: lane.z }, apex: laneApex(lane, g.ball.pos, y), hitter: pick.a };
+  }
+
+  /** a high ball out of system, set from `at` to be hit at height `y`: to `lane`, no lower than the high ball of the pin (`base`) */
+  private highSet(lane: AttackLane, base: AttackLane, at: { z: number }, y: number, backRow: boolean): { target: V3; apex: number } {
+    const off = offNet(at, this.side);
+    const spot = highSpot(lane, off, this.side);
     // a back-row set off a bad pass stays well behind the 3 m line (in front of where its hitter waits)
-    const z = high && (pick.lane === 'L' || dBall) ? PIPE_HIGH_Z * s : spot.z;
-    return { target: { x: spot.x, y, z }, apex, hitter: pick.a };
+    const z = backRow ? PIPE_HIGH_Z * this.side : spot.z;
+    return { target: { x: spot.x, y, z }, apex: highApex(y + Math.max(lane.apexAbove, base.apexAbove), off) };
+  }
+
+  /**
+   * The high ball the user would get off a pass called HIGH!: the set `pickSet` makes, from where and
+   * when it comes down to whoever sets it (the run-up guide times their run off it before the set).
+   * Null: not called high, a ball that is only got up (`SetterRead.bumps`), or a middle, who is set
+   * nothing off a bad pass.
+   */
+  userHighSet(g: AiHost): { from: V3; t: number; target: V3; apex: number } | null {
+    const r = this.read;
+    const user = this.user;
+    const key = this.userSlot ? this.keyOf(this.userSlot) : undefined;
+    if (!r || r.touch !== g.ball.lastTouch || r.call !== 'out' || r.bumps || !user || !key || key === 'MB') return null;
+    const pred = g.ball.ensurePrediction(g.env);
+    const t = pred.descendThrough(setterTouchY(r.setter), g.simTime);
+    if (t < 0) return null;
+    const from = { x: 0, y: 0, z: 0 };
+    pred.posAt(t, from);
+    const dBall = this.userSlot === 'OPP' && this.setterFront;
+    const base = dBall ? sideLane(D_PLAY.lane, this.side) : laneFor(key === 'PIPE' ? 'L' : key, this.side);
+    // (a pin's called route is off, a back-row call keeps its place along the net: as `pickSet`)
+    const call = key === 'PIPE' || dBall ? this.userCall() : null;
+    const lane = call && call.inFront === undefined ? sideLane(call.lane, this.side) : base;
+    return { from, t, ...this.highSet(lane, base, from, attackHeight(user), key === 'PIPE' || dBall) };
   }
 
   /**

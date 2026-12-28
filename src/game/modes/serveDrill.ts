@@ -249,6 +249,7 @@ export class ServeDrill extends Mode {
         feet: g.me.rpos,
         pulse: this.pulse,
         urge: false,
+        away: false,
         untilRun: null,
         untilJump: null,
       },
