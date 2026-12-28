@@ -31,7 +31,38 @@ function paintedOnce<K, T>(paint: (key: K) => T): (key: K) => T {
  * One tile covers `tileMetres` x `tileMetres`. Painted once a page load (`paintedOnce`): draw clones of them.
  */
 export const makeWoodTextures = paintedOnce(paintWood);
-function paintWood(tileMetres: number): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture; gray: THREE.CanvasTexture } {
+/** `map` and `gray` (the boards under paint) hold their roughness in the alpha: one read instead of two. `boards` and `grayBoards`: their pictures */
+interface Wood {
+  map: THREE.DataTexture;
+  gray: THREE.DataTexture;
+  boards: HTMLCanvasElement;
+  grayBoards: HTMLCanvasElement;
+}
+
+/** the colours of `c` with the green of `rough` as their alpha (written as numbers: a canvas would dim the colours by it) */
+function withRoughness(c: HTMLCanvasElement, rough: HTMLCanvasElement): THREE.DataTexture {
+  const [w, h] = [c.width, c.height];
+  const from = c.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const r = rough.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const out = new Uint8Array(from.length);
+  // (a canvas goes to the GPU with its bottom row first)
+  for (let y = 0; y < h; y++) {
+    const to = (h - 1 - y) * w * 4;
+    out.set(from.subarray(y * w * 4, (y + 1) * w * 4), to);
+    for (let x = 3; x < w * 4; x += 4) out[to + x] = r[y * w * 4 + x - 2];
+  }
+  const t = new THREE.DataTexture(out, w, h);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+function paintWood(tileMetres: number): Wood {
   const size = 1024;
   const [c, ctx] = canvas(size, size);
   const [rc, rctx] = canvas(size, size);
@@ -103,21 +134,11 @@ function paintWood(tileMetres: number): { map: THREE.CanvasTexture; rough: THREE
     rctx.fillStyle = grd;
     rctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const rough = new THREE.CanvasTexture(rc);
   // desaturated, brightened copy for painted areas (grain shows through paint)
   const [gc, gctx] = canvas(size, size);
   gctx.filter = 'grayscale(1) brightness(1.55) contrast(0.55)';
   gctx.drawImage(c, 0, 0);
-  const gray = new THREE.CanvasTexture(gc);
-  gray.colorSpace = THREE.SRGBColorSpace;
-  for (const t of [map, rough, gray]) {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-    t.generateMipmaps = true;
-  }
-  return { map, rough, gray };
+  return { map: withRoughness(c, rc), gray: withRoughness(gc, rc), boards: c, grayBoards: gc };
 }
 
 /**
