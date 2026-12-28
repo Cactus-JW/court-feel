@@ -144,6 +144,22 @@ describe('the Spike Drill from the back row', () => {
       }
   });
 
+  // out of position the run shown is that of a hitter waiting at its start (`planFromStart`): it stops at the line too
+  it('the run shown when you are caught out of position plants where the run from your start does, behind the line', () => {
+    for (const pos of ['OH', 'OPP'] as const) {
+      const plantFrom = (wander: boolean) => {
+        const g = drill(pos, 6);
+        // (across the court as the ball leaves the coach: too far to make this one)
+        g.until(8, () => g.sim.ball.lastTouch?.kind === 'feed');
+        if (wander) g.host.me.place(pos === 'OH' ? 4 : -4, 8.5, 0);
+        expect(inFlight(g)).toBe(true);
+        g.frame();
+        return g.mode.approachLine().plant!.z;
+      };
+      expect(plantFrom(true), pos).toBeCloseTo(plantFrom(false), 1);
+    }
+  });
+
   it('a take-off on or over the 3 m line is BACK-ROW ATTACK and scores nothing (FIVB 13.3.3)', () => {
     for (const z of [COURT.attackLine, 2.4]) {
       const g = drill('OH', 6);
