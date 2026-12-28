@@ -481,6 +481,7 @@ describe('the approach assist in the Spike Drill', () => {
 describe('the approach assist in the Mini Rally: off the net on every pass, and any set to you', () => {
   const facts = {
     frontRowHitter: true,
+    backRowHitter: false,
     playingIt: false,
     ourSide: true,
     touches: 1,
@@ -501,6 +502,18 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     expect(rallyAttackPhase({ ...theirs, defending: false })).toBe(null);
     // a ball off our own block, coming down on our side, is defended the same way
     expect(rallyAttackPhase({ ...facts, touches: 0, defending: true })).toBe('start');
+  });
+  it('a back-row hitter (a match: the pipe, the D) defends a ball to defend, and goes to their run’s start on our pass', () => {
+    const back = { ...facts, frontRowHitter: false, backRowHitter: true };
+    // their attack, their free ball, a ball off a block: the back row digs it, nobody leaves their place for a run
+    expect(rallyAttackPhase({ ...back, ourSide: false, touches: 0, defending: true })).toBe(null);
+    expect(rallyAttackPhase({ ...back, touches: 0, defending: true })).toBe(null);
+    // our pass is up: to where the run starts, behind the 3 m line (also after passing it themselves)
+    expect(rallyAttackPhase(back)).toBe('start');
+    expect(rallyAttackPhase({ ...back, byMe: true })).toBe('start');
+    expect(rallyAttackPhase({ ...back, playingIt: true })).toBe(null);
+    expect(rallyAttackPhase({ ...back, overpass: true })).toBe(null);
+    expect(rallyAttackPhase({ ...back, touches: 2, setForMe: true, setForThisTouch: true })).toBe('set');
   });
   it('between points nothing is run: a touch from the point before is never a ball to run', () => {
     expect(rallyAttackPhase({ ...facts, live: false })).toBe(null);
@@ -943,7 +956,8 @@ describe('the approach assist after your own first touch', () => {
     const r = passedAndSet('OH');
     expect(r.set).toBe(true);
     expect(r.atTop).toBeLessThan(CONTACT.spikeReach);
-  });
+    // a Mini Rally from the serve to the set, seed after seed until one is set: 2.5 to 5.3 s in CI, past Vitest's 5 s on a busy runner
+  }, 30_000);
 });
 
 describe('the timing rings: when to start your run and when to press jump', () => {
@@ -1120,7 +1134,8 @@ describe('the timing rings: when to start your run and when to press jump', () =
     const r = passedAndSet('OH');
     expect(r.set).toBe(true);
     expect(r.cued).toBe(true);
-  });
+    // a Mini Rally from the serve to the set, seed after seed until one is set: 2 to 4.7 s in CI
+  }, 30_000);
 });
 
 describe('the spike lesson: your help level sets the run, and the reps you drive use it', () => {

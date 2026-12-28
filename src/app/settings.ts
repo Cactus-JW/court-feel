@@ -1,12 +1,18 @@
 import {
+  BEST_OF,
   DEFAULT_SETTINGS,
-  GRAPHICS_SETTINGS,
+  FPS_LIMIT_IDS,
+  GRAPHICS_LEVEL_IDS,
+  GRAPHICS_PRESETS,
+  GRAPHICS_SECTION_IDS,
+  GRAPHICS_SECTIONS,
   SET_LEVEL_IDS,
   SETTING_RANGES,
   TOUCH_CONTROL_MODES,
   isLevelId,
   isVenueId,
   type BooleanSettingKey,
+  type GraphicsPicks,
   type NumericSettingKey,
   type Settings,
 } from '../config';
@@ -48,6 +54,8 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'level',
   'venue',
   'graphics',
+  'fpsLimit',
+  'bestOf',
 ];
 
 /** does the OS ask for reduced motion? (false where matchMedia is unavailable) */
@@ -61,13 +69,30 @@ export function systemPrefersReducedMotion(): boolean {
 
 /** first-visit defaults: a player whose OS asks for reduced motion starts without camera shake and automatic replays */
 export function defaultSettings(prefersReducedMotion = false): Settings {
-  // a fresh bodies map: the player's custom bodies are edited in place, never the shared default
-  const s = { ...DEFAULT_SETTINGS, bodies: {} };
+  // fresh maps: the player's custom bodies and graphics picks are edited in place, never the shared default
+  const s = { ...DEFAULT_SETTINGS, bodies: {}, graphics: { ...DEFAULT_SETTINGS.graphics } };
   if (prefersReducedMotion) {
     s.shake = 0;
     s.replays = false;
   }
   return s;
+}
+
+/**
+ * The choice in each section of the picture, each only one it offers; always a fresh object. Up to 0.3.0
+ * a level was stored by its name (or `auto`, which is gone).
+ */
+function sanitizeGraphics(raw: unknown, defaults: GraphicsPicks): GraphicsPicks {
+  const level = GRAPHICS_LEVEL_IDS.find((l) => l === raw);
+  if (level) return { ...GRAPHICS_PRESETS[level] };
+  const out = { ...defaults };
+  if (!raw || typeof raw !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  for (const id of GRAPHICS_SECTION_IDS) {
+    const option = Object.keys(GRAPHICS_SECTIONS[id].options).find((o) => o === src[id]);
+    if (option) Object.assign(out, { [id]: option });
+  }
+  return out;
 }
 
 /**
@@ -77,9 +102,14 @@ export function defaultSettings(prefersReducedMotion = false): Settings {
  * known option); anything else falls back to the default. Unknown keys are dropped.
  */
 export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETTINGS): Settings {
-  // custom bodies: known positions only, clamped, always a fresh object (never the shared default)
+  // custom bodies and graphics picks: known ones only, always a fresh object (never the shared default)
   const valid = !!raw && typeof raw === 'object' && !Array.isArray(raw);
-  const out: Settings = { ...defaults, bodies: sanitizeBodies(valid ? (raw as Record<string, unknown>).bodies : undefined) };
+  const own = (valid ? raw : {}) as Record<string, unknown>;
+  const out: Settings = {
+    ...defaults,
+    bodies: sanitizeBodies(own.bodies),
+    graphics: sanitizeGraphics(own.graphics, defaults.graphics),
+  };
   if (!valid) return out;
   const src = raw as Record<string, unknown>;
   for (const key of Object.keys(SETTING_RANGES) as NumericSettingKey[]) {
@@ -98,7 +128,8 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
   if (SET_LEVEL_IDS.includes(src.setLevel as Settings['setLevel'])) out.setLevel = src.setLevel as Settings['setLevel'];
   if (isLevelId(src.level)) out.level = src.level;
   if (isVenueId(src.venue)) out.venue = src.venue;
-  if (GRAPHICS_SETTINGS.includes(src.graphics as Settings['graphics'])) out.graphics = src.graphics as Settings['graphics'];
+  if (FPS_LIMIT_IDS.includes(src.fpsLimit as Settings['fpsLimit'])) out.fpsLimit = src.fpsLimit as Settings['fpsLimit'];
+  if (BEST_OF.includes(src.bestOf as Settings['bestOf'])) out.bestOf = src.bestOf as Settings['bestOf'];
   // Each switch does one thing (2026-11-18). A setting that used to come with another one keeps,
   // until the player changes it, what they had chosen for that one: aim assist moved your set's
   // footwork, Set ring and bar showed who your set goes to, Landing marker showed the run-up spot,
