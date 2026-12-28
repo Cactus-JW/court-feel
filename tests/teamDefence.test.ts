@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, PLAYER, SIM, type AiTuning, type PositionId, type ServeKind } from '../src/config';
+import { AI, BALL, COURT, MATCH, PLAYER, SIM, type AiTuning, type PositionId, type ServeKind } from '../src/config';
 import { tuningFor } from '../src/core/level';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
 import type { Athlete } from '../src/game/athlete';
 import type { TouchKind } from '../src/game/ballEntity';
 import { idleIntent } from '../src/game/intent';
 import type { MiniRally } from '../src/game/modes/miniRally';
-import { laneFor, SETTER_SPOT, setterTouchY } from '../src/game/plays';
+import { LANES, laneFor, SETTER_SPOT, setterTouchY } from '../src/game/plays';
+import { Rotation } from '../src/game/rotation';
 import { makeBall, stepBall, type V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
 import { SetterBrain } from '../src/ai/setter';
@@ -232,6 +233,49 @@ describe('the defence reads their set (Mini Rally, perimeter)', () => {
       expect(a.off).toBeLessThan(0.5);
       expect(a.splitT).toBeCloseTo(hitT - AI.splitStep.dip - AI.splitStep.air, 2);
     }
+  });
+
+  it('the right back is stopped in its split step as their quick is hit, whoever plays right back: the setter, or the opposite when the setter is in the front row (a match)', () => {
+    // caught 3 m off its base as their quick goes up (a "middle" attack: the corners hold their base).
+    // A coach: stopped on or before contact, there or short of it
+    const feetAtTheHit = (setterFront: boolean) => {
+      const t = homeTeam();
+      if (setterFront) {
+        // a match's fourth rotation: the setter at 4, the opposite at 1
+        const rot = new Rotation();
+        rot.turns = 3;
+        const seats = Object.fromEntries(SLOTS.map((x) => [x, t.team.players.get(x)!])) as Record<Slot, Athlete>;
+        t.team.seatAll(seats, {
+          setterFront: true,
+          serverSlot: rot.serverSlot,
+          lineUp: {
+            receive: MATCH.receive[rot.turns],
+            server: MATCH.serverSpot,
+            keep: MATCH.keepOrder,
+            give: MATCH.orderFault.give,
+            free: false,
+          },
+        });
+        t.place('defense');
+      }
+      const slot: Slot = setterFront ? 'OPP' : 'S';
+      const rb = t.team.players.get(slot)!;
+      const base = t.team.formSpot('defense', slot);
+      expect(base.z).toBeGreaterThan(COURT.attackLine);
+      rb.place(base.x - 1, base.z - 3.2, 0);
+      t.touch('set', -1, { x: -SETTER_SPOT.x, y: 2.6, z: -SETTER_SPOT.z }, { x: -0.3, y: 3.2, z: -0.5 }, 3.6);
+      let driven: number | null = null;
+      t.run(1.2, () => {
+        const hit = t.team.hitAt();
+        const now = t.s.sim.simTime;
+        // in the hop, off the floor: the feet can't push
+        if (hit !== null && now >= hit - AI.splitStep.air + DT && now < hit)
+          driven = Math.max(driven ?? 0, Math.hypot(rb.cmd.moveX, rb.cmd.moveZ));
+      });
+      return driven;
+    };
+    expect(feetAtTheHit(false)).toBe(0);
+    expect(feetAtTheHit(true)).toBe(0);
   });
 
   it('the defenders are on their way before the hit: the setter is most of the way to the line', () => {
@@ -549,10 +593,12 @@ describe('the body follows the ball (Mini Rally)', () => {
     // our pass shanked flat across our court, from the back-row outside to our right sideline
     t.touch('pass', 1, { x: oh2.pos.x, y: 0.8, z: oh2.pos.z }, { x: 4.6, y: 0.75, z: 2.5 }, 2.4, oh2);
     // the body of each player who stands and watches it (before anyone is sent after it), step to
-    // step (not the setter's: it pivots in steps on its own side, below)
+    // step (not the setter's: it pivots in steps on its own side, below). (For a second: the
+    // libero, the one who watches, first takes its step up beside the pipe's run, `AI.pipe.clear`.
+    // It was watched for 0.6 s, its first two steps of a run across the court after the pass.)
     const last = new Map<Athlete, number>();
     let most = 0;
-    t.run(0.6, () => {
+    t.run(1, () => {
       for (const [a, b] of t.team.brains) {
         if (b.job !== 'base' || a === oh2 || b.slot === 'S' || !a.grounded || a.speed > 0.3) {
           last.delete(a);
@@ -2211,6 +2257,159 @@ describe('covering our hitter (Mini Rally)', () => {
   });
 });
 
+describe('the libero keeps out of the pipe (Mini Rally, issue #186)', () => {
+  it('a libero who passed between the pipe hitter and its run steps out of the run away from the hitter, never across in front of it', () => {
+    // (a serve in the seam, passed by the libero a step to its own side of where the pipe's run
+    // starts, with the back-row outside further out on that side: seed 3 of the match at Club,
+    // 14.9 s. The libero went back to its own side, through the hitter coming in for its run, 0.8 m
+    // in front of it; at College as often, 6 times in 20 matches to Club's 5)
+    const t = homeTeam();
+    t.team.place('receive');
+    const L = t.team.players.get('L')!;
+    const P = t.team.players.get('OH2')!;
+    const run = laneFor('L', 1).sx;
+    L.place(run - 0.25, 4.7, 0);
+    P.place(run - 1.4, 5.55, 0);
+    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: SETTER_SPOT.x, y: 2.4, z: SETTER_SPOT.z }, 4.5, L);
+    let was = Math.sign(L.pos.x - P.pos.x);
+    const crossed: string[] = [];
+    t.run(1.5, () => {
+      const now = Math.sign(L.pos.x - P.pos.x);
+      // (the home side's net is at z 0: in front of the hitter is nearer it)
+      if (now !== 0 && now !== was && L.pos.z < P.pos.z)
+        crossed.push(`${t.s.sim.simTime.toFixed(2)} s, ${(P.pos.z - L.pos.z).toFixed(1)} m in front of it`);
+      if (now !== 0) was = now;
+    });
+    expect(t.brain('OH2').job).toBe('attack');
+    expect(crossed).toEqual([]);
+    // and out of the run: beside it, on the side away from the hitter
+    expect(L.pos.x - run).toBeGreaterThan(AI.pipe.clear - 0.3);
+  });
+
+  /**
+   * Play `seconds` and list every time the libero crossed from one side of the pipe hitter to the
+   * other in front of it, in its run (`LANES.L`: straight at the net from where it starts), the
+   * libero the one that moved across: the match's own count (tests/match.test.ts, issue #186).
+   */
+  const crossings = (t: ReturnType<typeof homeTeam>, seconds: number) => {
+    const L = t.team.players.get('L')!;
+    const P = t.team.players.get('OH2')!;
+    const run = LANES.L.sz - LANES.L.z;
+    let was = Math.sign(L.pos.x - P.pos.x);
+    let lx = L.pos.x;
+    let px = P.pos.x;
+    const crossed: string[] = [];
+    t.run(seconds, () => {
+      const now = Math.sign(L.pos.x - P.pos.x);
+      // (the home side's net is at z 0: in front of the hitter is nearer it)
+      const ahead = P.pos.z - L.pos.z;
+      const moved = Math.abs(L.pos.x - lx) > Math.abs(P.pos.x - px);
+      if (now !== 0 && now !== was && moved && ahead > 0 && ahead < run)
+        crossed.push(`${t.s.sim.simTime.toFixed(2)} s, ${ahead.toFixed(1)} m in front of it`);
+      if (now !== 0) was = now;
+      lx = L.pos.x;
+      px = P.pos.x;
+    });
+    return crossed;
+  };
+
+  it('a libero running across the run as our attack starts carries on out of it the way it is going, and does not stop in it and come back across in front of the hitter', () => {
+    // (seed 38 of the match at Club, 215.4 s: sent at a run to back up a dive for their tip, the
+    // libero was crossing the run 4.4 m in front of the back-row outside, at 5 m/s, when the
+    // opposite dug it. It went back to its own side, the way it came, and crossed again 2.7 m in
+    // front of the hitter coming in for its run. A body at that speed needs 0.65 m to stop)
+    const t = homeTeam();
+    t.team.place('defense');
+    const L = t.team.players.get('L')!;
+    const P = t.team.players.get('OH2')!;
+    const O = t.team.players.get('OPP')!;
+    L.place(-0.36, 3.76, 0);
+    L.vel.set(5.1, 0, -1.8);
+    P.place(-0.27, 8.18, 0);
+    t.touch('dig', 1, { x: O.pos.x, y: 0.8, z: O.pos.z }, { x: SETTER_SPOT.x, y: 2.4, z: SETTER_SPOT.z }, 4.5, O);
+    const crossed = crossings(t, 1.5);
+    expect(t.brain('OH2').job).toBe('attack');
+    expect(crossed).toEqual([]);
+    // out of the run on the side it was going: the right
+    expect(L.pos.x - LANES.L.sx).toBeGreaterThan(AI.pipe.clear - 0.3);
+  });
+
+  it('a libero who passed deep behind the pipe hitter goes round behind it to its own side, never round the front of it', () => {
+    // (seed 29 of the match at Club, 88.5 s: the libero ran down their tip and passed it deep, on
+    // the right of the run's line, as the back-row outside walked across in front of it to where
+    // its run starts. On its way to left back it went round the front of the hitter, 0.6 m in
+    // front of it, standing at the start of its run)
+    const t = homeTeam();
+    t.team.place('defense');
+    const L = t.team.players.get('L')!;
+    const P = t.team.players.get('OH2')!;
+    L.place(0.6, 8.15, 0);
+    L.vel.set(2.1, 0, 2.5);
+    P.place(1.06, 6.11, 0);
+    P.vel.set(-2.9, 0, -1.1);
+    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: 1, y: 2.4, z: 4 }, 4.5, L);
+    const crossed = crossings(t, 1.4);
+    expect(t.brain('OH2').job).toBe('attack');
+    expect(crossed).toEqual([]);
+    // and at left back by then: beside the run on its own side
+    expect(LANES.L.sx - L.pos.x).toBeGreaterThan(AI.pipe.clear - 0.3);
+  });
+
+  /**
+   * Our dig heads for the right sideline, short of the 3 m line's depth, where the setter (in
+   * front of it) gets only with a dive: someone runs with it, to play what the dive pops up
+   * (`AI.scramble`). From the places of seed 30 of the match at College, 225.6 s; when
+   * `pipeDives`, deeper, with the back-row outside the one diving for it. Who was sent to run with
+   * the one diving, and who dived, in the first 0.3 s.
+   */
+  const scramble = (pipeDives = false) => {
+    const t = homeTeam();
+    t.team.place('defense');
+    const at: Record<string, [number, number]> = {
+      S: pipeDives ? [1.1, 0.9] : [1, 2.5],
+      OH1: [-3.17, 0.48],
+      MB: [-2.67, 0.45],
+      OPP: [1.8, 5.82],
+      OH2: [-1.07, 8.8],
+      L: [-3.47, 5.77],
+    };
+    for (const [slot, [x, z]] of Object.entries(at)) t.team.players.get(slot as Slot)!.place(x, z, 0);
+    const O = t.team.players.get('OPP')!;
+    const to = pipeDives ? { x: 3.5, y: 0.75, z: 6.5 } : { x: 4.76, y: 0.75, z: 4.6 };
+    t.touch('dig', 1, { x: 3.1, y: 0.7, z: 5.8 }, to, pipeDives ? 1.8 : 1.5, O);
+    const backups = new Set<Slot>();
+    const divers = new Set<Slot>();
+    t.run(0.3, () => {
+      for (const slot of SLOTS) {
+        const b = t.brain(slot);
+        if (b.job === 'base' && b.run && Math.hypot(b.spot.x - to.x, b.spot.z - to.z) < 1.5) backups.add(slot);
+        if (b.job === 'free') divers.add(slot);
+      }
+    });
+    return { t, backups, divers };
+  };
+
+  it("a team-mate running with one who dives for our second ball goes there without running through the pipe hitter's run in front of it: one whose way crosses it leaves it to the next closest", () => {
+    // (seed 30 of the match at College: the libero, at left back, was sent across the court to
+    // the right sideline with the setter diving there, through the run of the back-row outside
+    // coming in for the pipe, 1.7 m in front of it; 6 of 13 crossings in 40 matches at each of
+    // Club, College and Pro were such a run, under way or called off on the way)
+    const { t, backups, divers } = scramble();
+    expect([...divers]).toEqual(['S']);
+    // somebody still runs with the setter (here the back-row outside itself, the next closest: no pipe this time)
+    expect(backups.size).toBeGreaterThan(0);
+    // and not across the pipe: no libero crossing in front of the hitter
+    expect([...backups]).not.toContain('L');
+    expect(crossings(t, 1.0)).toEqual([]);
+  });
+
+  it('with our back-row outside the one diving there is no pipe to keep out of: the libero runs with it across the court as before', () => {
+    const { divers, backups } = scramble(true);
+    expect([...divers]).toEqual(['OH2']);
+    expect([...backups]).toEqual(['L']);
+  });
+});
+
 describe('the back-row setter releases after their attack (Mini Rally)', () => {
   it('on their hard spike at our libero, the back-row setter is running to the net before the dig', () => {
     const t = homeTeam();
@@ -3211,4 +3410,76 @@ describe('between points (Mini Rally)', () => {
     expect(jumps).toBeLessThan(points);
     // 120 s of a Mini Rally: 2.2 to 4.1 s in CI
   }, 30_000);
+});
+
+describe('on their HIGH! only our front row goes to the net (a match, Pro, AI.wing.bunch and AI.wing.triple)', () => {
+  /**
+   * Our team (+z) in a match's fourth rotation: the setter at 4, in the front row, blocking at right
+   * front; the opposite at 1, in the back row, digging at right back. Their dig goes up off the net
+   * and their setter calls it HIGH!: our front-row pin blockers bunch in for the high ball. Nobody's
+   * touch meets the ball, so what is seen is where our players are sent.
+   */
+  const highDig = (seed: number) => {
+    const s = scene({ seed, touches: 'none' });
+    const us = s.team(1);
+    const rot = new Rotation();
+    rot.turns = 3;
+    const seats = Object.fromEntries(SLOTS.map((x) => [x, us.players.get(x)!])) as Record<Slot, Athlete>;
+    us.seatAll(seats, {
+      setterFront: true,
+      serverSlot: rot.serverSlot,
+      lineUp: {
+        receive: MATCH.receive[rot.turns],
+        server: MATCH.serverSpot,
+        keep: MATCH.keepOrder,
+        give: MATCH.orderFault.give,
+        free: false,
+      },
+    });
+    s.place(us, 'defense');
+    const them = s.team(-1, { place: 'offense' });
+    s.send(
+      { from: { x: 0, y: 1, z: -6 }, to: { x: -3, y: 2.5, z: -4 }, apex: 6 },
+      { athlete: them.players.get('L')!, kind: 'dig', side: -1 },
+    );
+    them.read = { touch: s.sim.ball.lastTouch!, setter: them.players.get('S')!, call: 'out', zone: 'out', at: { x: -3, z: -4 }, off: 4 };
+    return { s, us, them, S: us.players.get('S')!, OPP: us.players.get('OPP')! };
+  };
+
+  it('the setter at right front bunches in beside our middle, and the opposite at right back stays back to dig: a back-row player never blocks', () => {
+    const { s, us, S, OPP } = highDig(3);
+    expect(us.frontRow()).toContain(S);
+    expect(us.frontRow()).not.toContain(OPP);
+    const jobs = new Set<string>();
+    let nearest = Infinity;
+    s.run(1.8, () => {
+      jobs.add(us.brains.get(OPP)!.job);
+      nearest = Math.min(nearest, Math.abs(OPP.pos.z));
+      return false;
+    });
+    // (the opposite was sent to the net to block, and walked from right back to 0.5 m off it; the setter stayed out at the pin)
+    expect([...jobs]).not.toContain('block');
+    expect(nearest).toBeGreaterThan(COURT.attackLine);
+    expect(us.brains.get(S)!.job).toBe('block');
+    expect(S.pos.x).toBeGreaterThan(0);
+    expect(S.pos.x).toBeLessThan(AI.wing.bunch + 0.3);
+    expect(Math.abs(S.pos.z)).toBeLessThan(AI.giveWay.net);
+  });
+
+  it('their high ball to our left pin: the far wing who closes in for our triple block is the setter at right front, never the back-row opposite', () => {
+    const { s, us, them, S } = highDig(3);
+    s.run(1.0);
+    // their setter sets it high to their right pin, our left (-x): our far wing is at right front
+    s.send(
+      { from: { x: 0.5, y: 2.6, z: -0.8 }, to: { x: -4, y: 3.2, z: -0.6 }, apex: 7 },
+      { athlete: them.players.get('S')!, kind: 'set', side: -1 },
+    );
+    const wings = new Set<Athlete>();
+    s.run(1.2, () => {
+      const w = (us as unknown as { tripleWing: Athlete | null }).tripleWing;
+      if (w) wings.add(w);
+      return false;
+    });
+    expect([...wings].map((a) => a.role)).toEqual([S.role]);
+  });
 });

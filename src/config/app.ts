@@ -120,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
   graphics: { ...GRAPHICS_PRESETS.high },
   // drawing 120 a second is twice the work of 60, all of it heat, and the play is worked out at `SIM.hz` whatever is drawn
   fpsLimit: '60',
+  bestOf: 1,
 };
 
 /** how much a player has played games like this: the spike lesson asks first, and each sets every assist (`HELP_LEVELS`) */
@@ -229,7 +230,8 @@ export const HELP_LEVELS: Record<HelpLevel, HelpPreset> = {
   },
 };
 
-export type NumericSettingKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
+/** the settings that are a number on a scale (a slider). A choice between a few numbers (`bestOf`) is not one: it is validated as a choice */
+export type NumericSettingKey = { [K in keyof Settings]: number extends Settings[K] ? K : never }[keyof Settings];
 
 export type BooleanSettingKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 

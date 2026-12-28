@@ -59,7 +59,7 @@ const NO_LESSON: DrillHost['tutorial'] = {
 };
 
 export interface HeadlessOptions {
-  /** the Mini Rally's level of play (Pro unless a test picks one) */
+  /** the level of play: the Mini Rally plays Pro and a match the default level (Club) unless a test picks one */
   level?: LevelId;
   /** the player's athlete is played by a brain, as the app's `autoUser` (an all-AI game) */
   autoUser?: boolean;
@@ -83,8 +83,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
   const touches: string[] = [];
   const outcomes: string[] = [];
 
-  // (the Mini Rally plays at Pro unless a test picks its level)
-  const settings: Settings = { ...DEFAULT_SETTINGS, level: o.level ?? 'pro' };
+  // (the Mini Rally plays at Pro unless a test picks its level. A match plays at the level a new
+  // player starts at, `DEFAULT_SETTINGS.level` (Club): the match a player gets by default)
+  const settings: Settings = { ...DEFAULT_SETTINGS, level: o.level ?? (id === 'match' ? DEFAULT_SETTINGS.level : 'pro') };
   const s = scene({
     seed,
     hooks: {
@@ -136,6 +137,12 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     get chase() {
       return sim.chase;
     },
+    get refSide() {
+      return sim.refSide;
+    },
+    set refSide(side: 1 | -1) {
+      sim.refSide = side;
+    },
     setBrain: (a, b) => sim.setBrain(a, b),
     onAiContact: (a, kind, speed) => sim.onAiContact(a, kind, speed),
     brains: sim.brains,
@@ -166,6 +173,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     returnUser: (x, z, yaw, maxT) => seat.walkTo(x, z, yaw, maxT),
     get userReturning() {
       return seat.walking;
+    },
+    benchUser: (off) => {
+      seat.off = off;
     },
     wheelOpen: false,
     tutorial: NO_LESSON,

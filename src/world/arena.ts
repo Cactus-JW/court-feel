@@ -99,6 +99,39 @@ export class Arena {
   private detail: Picture | null = null;
   /** objects the TP camera must not pass through (net + posts) */
   readonly cameraBlockers: THREE.Box3[] = [];
+  /** which way round the hall stands (`setEnds`) */
+  private ends: 1 | -1 = 1;
+  /** the sky and the stars: drawn about the lens, whatever the group does */
+  private skyParts: (THREE.Mesh | THREE.Points)[] = [];
+  private refStand: THREE.Group | null = null;
+
+  /**
+   * A match's change of ends (docs/adr/0019). In the simulation each team keeps its half, so the
+   * hall is turned half a turn round the court's centre instead: `ends` 1 is how it is built, -1
+   * turned. To a player on the court that is the other end of the hall, exactly.
+   *
+   * Everything that stands in the hall is in `group` and turns with it: the stands and the crowd,
+   * the boards, the lights and their shadows. Three things need more:
+   * - the net, the posts and the antennae are the same from both ends, and their shaders read the
+   *   court's own coordinates (`netPress`, the net's top, the antennae): `netGroup` is turned back,
+   *   so it does not move, and only the referee's stand in it changes sides;
+   * - the sky and the stars are drawn about the lens and take no turn from the group: their
+   *   geometry is turned;
+   * - the light the surfaces mirror (`scene.environment`) is the scene's: it is turned there.
+   */
+  setEnds(ends: 1 | -1): void {
+    if (ends === this.ends) return;
+    this.ends = ends;
+    const turn = ends === 1 ? 0 : Math.PI;
+    this.group.rotation.y = turn;
+    this.netGroup.rotation.y = -turn;
+    if (this.refStand) {
+      this.refStand.position.x = Math.abs(this.refStand.position.x) * ends;
+      this.refStand.rotation.y = turn;
+    }
+    for (const o of this.skyParts) o.geometry.rotateY(Math.PI);
+    this.scene.environmentRotation.y = turn;
+  }
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -110,8 +143,9 @@ export class Arena {
     scene.fog = new THREE.Fog(VENUE.fog.color, VENUE.fog.near, VENUE.fog.far);
     if (VENUE.sky) {
       this.skyTex = makeSkyTexture(VENUE.sky);
-      this.group.add(makeSkyDome(this.skyTex));
-      if (VENUE.sky.stars > 0) this.group.add(makeStars(VENUE.sky, renderer));
+      this.skyParts = [makeSkyDome(this.skyTex)];
+      if (VENUE.sky.stars > 0) this.skyParts.push(makeStars(VENUE.sky, renderer));
+      this.group.add(...this.skyParts);
     }
     this.buildFloor();
     this.buildLines();
@@ -420,15 +454,16 @@ export class Arena {
       posts.push(new THREE.CylinderGeometry(COURT.postRadius, COURT.postRadius, 2.6, 16).translate(s * COURT.postX, 1.3, 0));
       pads.push(new THREE.CylinderGeometry(COURT.padRadius, COURT.padRadius, 1.9, 20).translate(s * COURT.postX, 0.95, 0));
     }
-    // referee stand on +x side: a frame of tubes, a platform with a padded front, steps up the back
-    const refX = COURT.postX + COURT.refStand.at;
+    // referee stand on +x side (-x after a change of ends): a frame of tubes, a platform with a
+    // padded front, steps up the back, built about its own feet and placed by the post below
+    const ref = new THREE.Group();
     const frame: THREE.BufferGeometry[] = [];
     const frameMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.3, metalness: 0.85 });
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.8 });
     const tubeBetween = (a: THREE.Vector3, b: THREE.Vector3, r = 0.022) => {
       const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
       const mid = a.clone().lerp(b, 0.5);
-      frame.push(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8).applyQuaternion(turn).translate(refX + mid.x, mid.y, mid.z));
+      frame.push(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8).applyQuaternion(turn).translate(mid.x, mid.y, mid.z));
     };
     const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const deckY = 1.25;
@@ -441,18 +476,24 @@ export class Arena {
     // steps up the back
     for (let k = 1; k <= 3; k++) tubeBetween(P(0.5 - k * 0.055, k * 0.31, -0.36), P(0.5 - k * 0.055, k * 0.31, 0.36), 0.016);
     tubeBetween(P(-0.2, deckY + 0.95, -0.3), P(-0.2, deckY + 0.95, 0.3));
-    const deck = new THREE.BoxGeometry(0.62, 0.05, 0.72).translate(refX + 0.04, deckY, 0);
-    pads.push(new THREE.BoxGeometry(0.07, 1.0, 0.74).translate(refX - 0.3, deckY + 0.42, 0));
-    for (const [geos, mat] of [
-      [posts, postMat],
-      [pads, padMat],
-      [frame, frameMat],
-      [[deck], deckMat],
+    const deck = new THREE.BoxGeometry(0.62, 0.05, 0.72).translate(0.04, deckY, 0);
+    const refPad = new THREE.BoxGeometry(0.07, 1.0, 0.74).translate(-0.3, deckY + 0.42, 0);
+    for (const [geos, mat, into] of [
+      [posts, postMat, this.netGroup],
+      [pads, padMat, this.netGroup],
+      [frame, frameMat, ref],
+      [[deck], deckMat, ref],
+      [[refPad], padMat, ref],
     ] as const) {
       const m = new THREE.Mesh(mergeGeometries([...geos]), mat);
       m.castShadow = true;
-      this.netGroup.add(m);
+      into.add(m);
     }
+    // the stand is its own piece, so a change of ends can take it to the other post (`setEnds`)
+    ref.position.set((COURT.postX + COURT.refStand.at) * this.ends, 0, 0);
+    ref.rotation.y = this.ends === 1 ? 0 : Math.PI;
+    this.refStand = ref;
+    this.netGroup.add(ref);
     this.group.add(this.netGroup);
     this.netGroup.traverse((o) => o.layers.enable(REFLECT_LAYER));
     this.netSurfaces = new Surfaces();
