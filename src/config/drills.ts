@@ -121,8 +121,9 @@ export const RUN_UP_GO = { fade: 2.5 } as const;
  * it coming (MatusGib, 2026-12-08: 1 s began too late). While you wait for the run the moment is
  * worked out again when you have moved `replan.dist` m or turned `replan.yaw` rad, at most every
  * `replan.gap` s; once the run is under way it holds. A run that would still be `miss` m off the
- * spot shows no rings (the ball is too far to get to), in the Spike Drill and the Mini Rally alike.
- * `miss` is the approach assist's (`ASSIST.approach.miss`): the rings show for the runs the assist
+ * spot (the ball is too far to get to) is not timed from where you stand but from your run's start
+ * (`planFromStart`), in the Spike Drill and the Mini Rally alike, so the hint is there on every ball
+ * (the owner, 2026-12-28; it used to show no rings then). `miss` is the approach assist's (`ASSIST.approach.miss`): the rings show for the runs the assist
  * would run. (Not `AI.approachMiss`, though it is 0.6 too: that is when an AI hitter gives up on a
  * set, and may be tuned apart.)
  */
@@ -350,8 +351,8 @@ export const RECEIVE_DRILL = {
  *   higher than a set to that lane would.
  * - `guide`: a set that tops out less than `fastSetApex` m over your contact needs the run to
  *   start before the set, so its run is planned from the pass (729d7bb, 2026-11-02, with the set
- *   calls). The rings show only for a run that ends within `RUN_RINGS.miss` m of the spot (the
- *   run-up guide's GO did the same, 659dff6, 2026-11-02, until the rings replaced it).
+ *   calls). A run that ends further than `RUN_RINGS.miss` m from the spot is timed from its start
+ *   instead of from where you stand.
  * - `timing`: the first rep starts `intro` s after the drill does (`lessonIntro` in the first-run
  *   lesson, 1dd9e8a, 2026-11-04). The coach's arm starts `toss` s into a rep and the ball leaves
  *   at `release`. A rep nobody ended is over `liveMax` s after the toss and the result

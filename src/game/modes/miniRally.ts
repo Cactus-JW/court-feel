@@ -41,6 +41,7 @@ import type { Snapshot } from '../snapshot';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, RingMark } from './markers';
 import { guideSpot, RunCue, runRings } from '../runCue';
+import type { V3 } from '../../physics/ball';
 import { Mode } from './mode';
 
 export type Phase = 'prepare' | 'serve' | 'live' | 'dead';
@@ -471,22 +472,44 @@ export class MiniRally extends Mode {
     const from = { x: 0, y: 0, z: 0 };
     g.ball.ensurePrediction(g.env).posAt(ps.t, from);
     const y = attackHeight(g.me);
-    const contact = new THREE.Vector3(lane.x, y, lane.z);
-    const arc = solveApex(from, contact, laneApex(lane, from, y), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
-    return { kind: 'point', contact, tc: ps.t + arc.T, key };
+    return this.setMeets(from, ps.t, { x: lane.x, y, z: lane.z }, laneApex(lane, from, y), key);
   }
 
-  /** the run the run-up guide shows, worked out once per pass of ours */
-  private expected: { key: unknown; target: AttackTarget } | null = null;
+  /** a set not yet made, from `from` at `t` over `apex` to the hand at `at`: where and when it meets you */
+  private setMeets(from: V3, t: number, at: V3, apex: number, key: unknown): AttackTarget {
+    const contact = new THREE.Vector3(at.x, at.y, at.z);
+    const arc = solveApex(from, contact, apex, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    return { kind: 'point', contact, tc: t + arc.T, key };
+  }
+
+  /** the set the run-up guide times off our pass (`key`), whatever you are doing: your quick, your call, or the high ball off a pass called HIGH! Null: none can come */
+  private comingSet(play: SetPlay | null, lane: ReturnType<typeof laneFor>, key: unknown): AttackTarget | null {
+    const high = this.home.userHighSet(this.g);
+    if (high) return this.setMeets(high.from, high.t, high.target, high.apex, key);
+    if (play && isQuick(play)) {
+      const ps = this.home.passToSetter(this.g);
+      return ps && { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key };
+    }
+    return this.expectedSet(lane, key);
+  }
+
+  /** the run the run-up guide shows, worked out once per pass of ours, and again when the setter calls it HIGH! */
+  private expected: { key: object; call: SetterRead['call'] | null; target: AttackTarget } | null = null;
 
   /**
    * The run the run-up guide shows (the take-off spot, the path from your run's start, the timing
-   * rings), and where that run starts. As our pass goes up it is the set your call would get off
-   * it, timed off the pass, so the rings are closing before the setter's touch; once a set is
-   * yours it is that ball. A set to someone else does not stop it: you run your approach anyway, as
-   * every hitter does (it holds their block), and the rings play out.
+   * rings), where that run starts, and whether you are still away from there. As our pass goes up it
+   * is the set your call would get off it, timed off the pass, so the rings are closing before the
+   * setter's touch; once a set is yours it is that ball. A set to someone else does not stop it: you
+   * run your approach anyway, as every hitter does (it holds their block), and the rings play out.
+   *
+   * The same on every ball that can be set to you (the owner, 2026-12-28). It does not wait for you
+   * to get to your run's start, and it does not say who the set goes to: a hitter runs on every pass,
+   * so rings only for a set to you were turned down (and the setter picks as the ball reaches their
+   * hands, after a fast set's run has begun). A pass nobody can set you off (HELP!, a dig that is
+   * only got up, a middle on a HIGH! pass) shows your run's start alone.
    */
-  runGuide(): { target: AttackTarget; from: { x: number; z: number } } | null {
+  runGuide(): { target: AttackTarget; from: { x: number; z: number }; away: boolean } | null {
     const g = this.g;
     const lt = g.ball.lastTouch;
     const home = this.home;
@@ -495,29 +518,39 @@ export class MiniRally extends Mode {
       this.expected = null;
       return null;
     }
-    const { lane } = this.yourCall();
+    const { play, lane } = this.yourCall();
     const from = { x: lane.sx, z: lane.sz };
     const attack = this.userAttack();
     if (lt.side !== 1 || lt.kind === 'block') {
       // a ball to defend: where your run starts, to go to now
       this.expected = null;
-      return attack?.kind === 'start' ? { target: attack, from } : null;
+      return attack?.kind === 'start' ? { target: attack, from, away: false } : null;
     }
-    if (attack?.kind === 'ball') return { target: attack, from };
-    // still on your way to your run's start: that spot, and no run timed from where you are yet
-    if (home.touches === 1 && attack?.kind === 'start' && this.atStartFor !== attack.key && this.offYourStart(lane))
-      return { target: attack, from };
+    if (attack?.kind === 'ball') return { target: attack, from, away: false };
     if (home.touches === 1 && attack) {
+      const key = this.runKey(lt, play);
+      const call = this.read?.call ?? null;
       let e = this.expected;
-      if (!e || e.key !== attack.key) {
-        const t = attack.kind === 'start' ? (this.expectedSet(lane, attack.key) ?? attack) : attack;
-        e = this.expected = { key: attack.key, target: t };
+      // (a call only gets worse: a run timed for the set of a good pass is the high ball's now. And a
+      // pass with no set to time yet is looked at again: the setter calls it a moment after it is played)
+      const worse = !!e && e.call !== call && (call === 'out' || call === 'help');
+      if (!e || e.key !== key || e.target.kind === 'start' || worse) {
+        // (a key of its own when it is timed again, so the rings are planned again: `RunCue`)
+        const at = e?.key === key ? {} : key;
+        const none: AttackTarget = { kind: 'start', ...from, key };
+        e = this.expected = { key, call, target: this.comingSet(play, lane, at) ?? none };
       }
-      return { target: e.target, from };
+      return { target: e.target, from, away: this.awayFor(e.key, lane) };
     }
     // the set went to someone else: your run plays out
-    if (home.touches === 2 && lt.athlete !== g.me && this.expected) return { target: this.expected.target, from };
+    const e = this.expected;
+    if (home.touches === 2 && lt.athlete !== g.me && e) return { target: e.target, from, away: this.awayFor(e.key, lane) };
     return null;
+  }
+
+  /** you have not been at the start of the run `key` yet, and are not there now */
+  private awayFor(key: object, lane: { sx: number; sz: number }): boolean {
+    return this.atStartFor !== key && this.offYourStart(lane);
   }
 
   /** the setter played our first ball and the second is the user's to set (the user is the libero) */
@@ -666,15 +699,17 @@ export class MiniRally extends Mode {
   /**
    * The run-up guide (Settings), for your run (`runGuide`): the take-off spot, the path to it from
    * your run's start with the line to jump from, and the timing rings for a straight sprint from
-   * where you are (on the floor round your feet, or round the crosshair in first person). With no
-   * run to time yet (the pass is not to the setter), the spot is where your run starts.
+   * where you are, or from your run's start while you are away from it (on the floor round your feet,
+   * or round the crosshair in first person). With no run to time (a ball to defend, a pass nobody can
+   * set you off), the spot is where your run starts.
    */
   protected drawRun(dt: number): void {
     const g = this.g;
     const me = g.me;
     const run = g.settings.runUpGuide ? this.runGuide() : null;
     const target = run?.target ?? null;
-    const plan = this.runCue.update(me, target, g.simTime, () => g.ball.ensurePrediction(g.env));
+    const start = run && { ...run.from, away: run.away };
+    const plan = this.runCue.update(me, target, g.simTime, () => g.ball.ensurePrediction(g.env), start);
     const rings = runRings(plan ? plan.tStart : -1, plan ? plan.tPress : -1, g.simTime, me.state === 'ground');
     const fp = g.rig.mode === 'fp';
     g.hud.runRings(rings.run, rings.jump, fp);
@@ -686,6 +721,7 @@ export class MiniRally extends Mode {
         feet: me.rpos,
         pulse: 0,
         urge: false,
+        away: !!run?.away,
         untilRun: fp ? null : rings.run,
         untilJump: fp ? null : rings.jump,
       },
