@@ -90,9 +90,11 @@ export function plantOf(a: Athlete, p: ApproachPlan, now: number): { x: number; 
 }
 
 /**
- * The run to `target` of a hitter with your body who waits at `start`, facing the net, and has all the
- * time there is: planned from `RUN_RINGS.lead` s ago, so a run that should already be under way keeps
- * its time (the run ring has been, the jump ring still closes). Null: a ball that never comes to the hand.
+ * The run to `target` of a hitter with your body who waits at `start`, facing the net: planned from
+ * `RUN_RINGS.lead` s before the ball is met (a quick: before the take-off), whatever the time is `now`.
+ * So a run that should already be under way keeps its time (the run ring has been, the jump ring still
+ * closes), and no more is simulated than the run: planned from now, a pass's worth of standing still
+ * was simulated too, and the frame of our pass took 14 to 22 ms. Null: a ball that never comes to the hand.
  */
 export function planFromStart(
   me: Athlete,
@@ -114,7 +116,7 @@ export function planFromStart(
     ball.posAt(tc, contact);
     to = { kind: 'point', contact, tc, key: to.key };
   }
-  const since = now - RUN_RINGS.lead;
+  const since = (to.kind === 'quick' ? to.tTakeoff : to.tc) - RUN_RINGS.lead;
   const plan = planFor(a, to, since, pred, false);
   return plan && { plan, plant: plantOf(a, plan, since) };
 }
