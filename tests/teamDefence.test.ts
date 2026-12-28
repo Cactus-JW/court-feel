@@ -3194,7 +3194,8 @@ describe('between points (Mini Rally)', () => {
     expect(ahead).toBe(ourServe);
     // the eyes drift, each player's its own way
     for (const [a, v] of xs) expect(Math.max(...v) - Math.min(...v), a.role).toBeGreaterThan(0.5);
-  });
+    // 90 s of a Mini Rally: 2.2 to 3.7 s in CI
+  }, 30_000);
 
   it("from the whistle to the next toss you look where you face, not at where the ball died, at their server or through the net; from the toss on your eyes go where your team-mates' do (MatusGib, 2026-12-14)", () => {
     const edge = 2 * DT;
@@ -3323,7 +3324,8 @@ describe('between points (Mini Rally)', () => {
     expect(ticks).toBeGreaterThan(runners * 10);
     // (one in twenty at most, and that one braking at a spot it ran to in play, not turning for the next serve)
     expect(turns * 20).toBeLessThan(runners);
-  });
+    // 150 s of a Mini Rally: 2.8 to 5.1 s in CI, past Vitest's 5 s on a busy runner
+  }, 30_000);
 
   it('a ball of theirs going long, clearly out (a metre and more past the line): both teams read it in the air, after a moment, and set off for the next serve before it is down; never on a ball coming down in (MatusGib, 2026-12-05)', () => {
     /** their free ball over to us, `vz` m/s at the net: when each team let it go, and when it came down */
@@ -3406,7 +3408,8 @@ describe('between points (Mini Rally)', () => {
     expect(points).toBeGreaterThan(4);
     // (before: about eight players a point, up to 6.6 m)
     expect(jumps).toBeLessThan(points);
-  });
+    // 120 s of a Mini Rally: 2.2 to 4.1 s in CI
+  }, 30_000);
 });
 
 describe('on their HIGH! only our front row goes to the net (a match, Pro, AI.wing.bunch and AI.wing.triple)', () => {

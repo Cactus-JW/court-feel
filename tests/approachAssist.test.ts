@@ -956,7 +956,8 @@ describe('the approach assist after your own first touch', () => {
     const r = passedAndSet('OH');
     expect(r.set).toBe(true);
     expect(r.atTop).toBeLessThan(CONTACT.spikeReach);
-  });
+    // a Mini Rally from the serve to the set, seed after seed until one is set: 2.5 to 5.3 s in CI, past Vitest's 5 s on a busy runner
+  }, 30_000);
 });
 
 describe('the timing rings: when to start your run and when to press jump', () => {
@@ -1133,7 +1134,8 @@ describe('the timing rings: when to start your run and when to press jump', () =
     const r = passedAndSet('OH');
     expect(r.set).toBe(true);
     expect(r.cued).toBe(true);
-  });
+    // a Mini Rally from the serve to the set, seed after seed until one is set: 2 to 4.7 s in CI
+  }, 30_000);
 });
 
 describe('the spike lesson: your help level sets the run, and the reps you drive use it', () => {
