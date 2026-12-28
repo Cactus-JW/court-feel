@@ -405,7 +405,8 @@ describe('our pin blockers against their set (Mini Rally)', () => {
     // Reckoned at a side step's speed by its on-time press, as it was, it gave up on 14 of 240 it gets to)
     expect(went).toBeGreaterThan(120);
     expect(wrong).toBeLessThanOrEqual(6);
-  });
+    // 240 sets to block: 1.3 to 3.4 s in CI
+  }, 30_000);
 
   it('a quick in front of the setter is the middle alone: the pin stays with its own hitter, no run and no jump', () => {
     for (let seed = 1; seed <= 6; seed++) {
