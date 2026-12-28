@@ -225,10 +225,14 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
 .rp-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; }
 .rp-head h2 { margin: 0; font-weight: 900; font-style: italic; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; }
 .rp-head h2 span { color: var(--c); }
+.rp-rows { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.rp-rows span { flex: 1; padding: 6px 0; border-radius: 7px; border: 1px solid rgba(255,255,255,0.2); text-align: center; font-weight: 800; font-size: 11.5px; color: #aeb5c4; }
+.rp-rows span.on { border-color: var(--gold); background: rgba(255,210,63,0.14); color: var(--gold); }
 .rp-court { margin: 9px 0 8px; border-radius: 8px; overflow: hidden; background: #10141d; }
 .rp-court svg { display: block; width: 100%; height: auto; }
 .rp-line { stroke: rgba(255,255,255,0.28); stroke-width: 1.2; fill: none; }
 .rp-3m { stroke-dasharray: 5 4; }
+.rp-3m.hot { stroke: var(--gold); stroke-width: 3; stroke-dasharray: none; }
 .rp-tag { fill: rgba(255,255,255,0.4); font: 600 9px/1 system-ui, sans-serif; letter-spacing: 0.08em; }
 .rp-net { stroke: #e9edf5; stroke-width: 3; stroke-linecap: round; }
 .rp-ant { stroke: var(--red); stroke-width: 2.4; stroke-dasharray: 2.5 2.5; }
@@ -361,7 +365,9 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .play-btn { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; padding: 0 34px; border: none; border-radius: 10px;
   background: linear-gradient(180deg, #ffd23f, #ff9f1c); color: #1a1205; font-weight: 900; font-style: italic; font-size: 20px; letter-spacing: 0.08em;
   box-shadow: 0 6px 24px rgba(255,160,20,0.35); white-space: nowrap; }
-.play-btn:hover { box-shadow: 0 8px 30px rgba(255,160,20,0.55); }
+.play-btn:disabled { background: #3a3f4d; color: #d5d9e2; box-shadow: none; cursor: not-allowed; }
+.play-btn:disabled kbd { opacity: 0.45; }
+.play-btn:hover:not(:disabled) { box-shadow: 0 8px 30px rgba(255,160,20,0.55); }
 .play-btn kbd { font: inherit; font-size: 11px; font-style: normal; font-weight: 800; letter-spacing: 0.06em; padding: 3px 7px; border-radius: 5px;
   border: 1.5px solid rgba(26,18,5,0.55); }
 .ghost-btn { min-height: 44px; padding: 0 18px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.24);
@@ -445,6 +451,7 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .panel-n { margin: 0; font-size: 13px; line-height: 1.5; color: #b4bac8; }
 .panel-n b, .block-note b { color: #f2f2f2; }
 .panel-mid { flex: 1; display: flex; flex-wrap: wrap; gap: 20px 28px; padding-top: 4px; }
+.panel-mid.setup-first { flex-direction: row-reverse; }
 .block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .block-keys { flex: 1 1 300px; }
 .panel-setup { flex: 1 1 300px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -454,6 +461,25 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .pos-chip { height: 52px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 2px solid rgba(255,255,255,0.24); text-align: center;
   font-weight: 900; font-style: italic; font-size: 20px; }
 .pos-chip.on { background: rgba(255,210,63,0.16); border-color: var(--gold); color: var(--gold); }
+/* Stand at (Spike Drill): your half from above, the net along the top. The line and the routes under it keep
+   their room whatever is picked, so the keys beside them and PLAY never move. */
+.place[hidden] { display: none; }
+.place-setter { font-size: 13px; font-weight: 700; color: #c3c8d4; font-variant-numeric: tabular-nums; }
+.place-court { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 9px 8px 8px; border-radius: 3px 3px 10px 10px;
+  background: #b9743a; box-shadow: 0 -4px 0 #f2f2f2; margin-top: 4px; }
+.place-cell { height: 40px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; border-radius: 8px;
+  background: #0e111a; border: 2px solid rgba(255,255,255,0.35); color: #f2f2f2; }
+.place-cell b { font-weight: 900; font-style: italic; font-size: 17px; }
+.place-cell span { font-weight: 700; font-size: 13px; }
+.place-cell:hover:not(:disabled) { border-color: #fff; }
+.place-cell:disabled { background: #59402c; color: #e6d8cb; }
+.place-cell.on { background: var(--gold); border-color: #fff; color: var(--ink); }
+.place-3m { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; height: 10px; font-size: 11px; font-weight: 800; color: #1a1205; }
+.place-3m::before { content: ''; flex: 1; height: 3px; background: #f2f2f2; }
+.panel-setup:has(.place:not([hidden])) .block-note { min-height: calc(2 * 1.45em); }
+.panel-setup .place-note.block-note { min-height: calc(3 * 1.45em); }
+.place-routes { display: flex; gap: 6px; height: 28px; align-items: center; white-space: nowrap; }
+.place-routes span { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--c); color: var(--c); font-size: 12px; font-weight: 800; }
 /* The foot (view and PLAY) stays at the bottom of the panel while the rest scrolls under it. The panel has no
    bottom padding of its own, or the text would show through under the foot; a panel without a foot gets it back. */
 .panel:not(:has(> .panel-foot)) { padding-bottom: 24px; }
@@ -461,6 +487,8 @@ body.touchmode .set-row.only-tc { display: grid !important; }
   background: #0e111a; border-top: 1px solid rgba(255,255,255,0.12); border-radius: 0 0 14px 14px; }
 .panel-foot .play-btn { margin-left: auto; min-height: 56px; padding: 0 40px; }
 .summary { color: #b4bac8; font-weight: 400; }
+/* (two lines beside PLAY rather than PLAY on a row of its own, which hid the court of Stand at in a small window) */
+.panel-foot .summary { flex: 1 1 180px; min-width: 0; }
 .summary b { color: var(--cyan); font-weight: 600; }
 .foot-gap { flex: 1; }
 .calls { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.35; color: #d5d9e2; }
@@ -740,6 +768,16 @@ body.touchmode .pd-hitter .chip { min-height: 44px; }
 .body-reset { align-self: flex-start; font-size: 13px; }
 
 /* the position cards need room for their numbers: under this the body sliders go below them */
+/* a laptop's window: the panel closes up, so where you stand and its routes are on screen above PLAY */
+@media (min-width: 1100px) and (max-height: 800px) and (min-height: 521px) {
+  .panel { gap: 9px; padding-top: 18px; }
+  .panel-t { font-size: 26px; } .panel-b { font-size: 14px; line-height: 1.4; }
+  .panel-mid { padding-top: 0; }
+  .panel-setup { gap: 10px; } .panel-setup .block { gap: 7px; }
+  .panel-setup .pos-chip { height: 44px; }
+  .place-court { gap: 5px; padding: 7px 8px; } .place-cell { height: 34px; }
+  .panel-foot { padding: 12px 28px 14px; }
+}
 @media (max-width: 1180px) {
   /* a column that scrolls: nothing in it may be squeezed shorter than its content */
   .athlete-body { flex-direction: column; align-items: stretch; }
@@ -829,6 +867,7 @@ body.touchmode .pd-hitter .chip { min-height: 44px; }
   .sheet-head .play-btn { padding: 0 14px; font-size: 15px; }
   .welcome-row > * { flex: 1 1 auto; text-align: center; justify-content: center; }
   .pos-chip { font-size: 14px; }
+  .panel-setup .place-note.block-note { min-height: calc(4 * 1.45em); }
   .topbar { gap: 8px; }
   .top-right { gap: 6px; }
 }
@@ -1126,6 +1165,10 @@ body.touchmode .menu button, body.touchmode .pause button, body.touchmode .sheet
   .keys { gap: 5px; } .key-row { font-size: 12px; gap: 8px; } .key-cap { min-width: 84px; font-size: 11px; padding: 3px 6px; }
   .block-note { font-size: 12px; }
   .pos-chip { height: 44px; font-size: 16px; }
+  .place-cell { padding: 0 8px; }
+  .panel-setup:has(.place:not([hidden])) .block-note { min-height: calc(3 * 1.45em); }
+  .panel-setup .place-note.block-note { min-height: calc(4 * 1.45em); }
+  .place-routes { gap: 4px; } .place-routes span { padding: 4px 5px; font-size: 11px; }
   .chip { padding: 0 12px; font-size: 12px; }
   .summary { display: none; }
   .panel-foot { gap: 8px; margin: auto -16px 0; padding: 10px 16px 12px; }
