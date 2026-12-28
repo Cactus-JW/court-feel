@@ -806,7 +806,8 @@ describe('the match: between points', () => {
     }
     // (the float of the level the match is played at: a standing one below College, a jump float from there up)
     expect([...seen].sort()).toEqual([g.match.away.ai.serve.float, 'jump'].sort());
-  });
+    // up to 60 points at Club, where about one serve in ten is a jump serve: 4.0 s in CI
+  }, 30_000);
 
   it('you are still over the net as the serve comes: you are put on your own place of this rotation', () => {
     const g = start('OH', { serve: 1 });
