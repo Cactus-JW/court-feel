@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CHARACTER, GRAPHICS_SECTIONS, type Picture } from '../config';
 import { dimsFor, type RigDims } from '../game/proportions';
 import { DIGITS, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath, type Digit } from './hand';
 import { makeBodyMaterial, type BodyMaterial } from './bodyMaterial';
@@ -99,13 +100,35 @@ export interface Rig {
   mesh: THREE.SkinnedMesh;
   bones: Record<BoneName, THREE.Bone>;
   dims: RigDims;
-  material: BodyMaterial;
+  readonly material: BodyMaterial;
   /** fade the whole figure (1 = solid). Faded, only its outer surface shows: no limbs seen through the torso. */
   setOpacity(o: number): void;
+  /** draw it as this graphics level does: how finely it is sculpted, and how it takes the light. False: it already was */
+  setDetail(q: BodyLook): boolean;
   dispose(): void;
 }
 
-export function buildRig(H: number, kit: Kit): Rig {
+/** what a graphics level says about a body */
+export type BodyLook = Pick<Picture, 'bodySurface' | 'bodyDetail'>;
+
+/** one athlete's surface at each fineness asked for: sculpted once, kept for the next time the level changes */
+class BodyShapes {
+  private readonly made = new Map<number, THREE.BufferGeometry>();
+  constructor(private readonly sculpt: (fine: number) => THREE.BufferGeometry) {}
+
+  at(fine: number): THREE.BufferGeometry {
+    let g = this.made.get(fine);
+    if (!g) this.made.set(fine, (g = this.sculpt(fine)));
+    return g;
+  }
+
+  dispose(): void {
+    for (const g of this.made.values()) g.dispose();
+  }
+}
+
+/** a body `H` m tall in its kit, drawn as the graphics level `look` does */
+export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS.players.options.high.draws): Rig {
   const d = dimsFor(H);
   const bones = {} as Record<BoneName, THREE.Bone>;
   const mk = (name: BoneName, parent: THREE.Bone | null, x: number, y: number, z: number) => {
@@ -143,19 +166,25 @@ export function buildRig(H: number, kit: Kit): Rig {
   }
   const idx = (n: BoneName) => BONE_ORDER.indexOf(n);
   hips.updateMatrixWorld(true);
-  const wp = (n: BoneName) => bones[n].getWorldPosition(new THREE.Vector3());
-
-  const geo = sculptBody(d, kit, idx, wp);
+  // (where the bones rest: another fineness is sculpted later, when they have moved)
+  const rest = new Map(BONE_ORDER.map((n) => [n, bones[n].getWorldPosition(new THREE.Vector3())]));
+  const shapes = new BodyShapes((fine) => sculptBody(d, kit, idx, (n) => rest.get(n)!.clone(), fine));
   const atlas = makeKitTexture(kit);
-  const material = makeBodyMaterial(atlas);
-  const mesh = new THREE.SkinnedMesh(geo, material);
+  let surface = look.bodySurface;
+  let fine = look.bodyDetail;
+  let material = makeBodyMaterial(atlas, surface);
+  const mesh = new THREE.SkinnedMesh(shapes.at(look.bodyDetail), material);
   const skeleton = new THREE.Skeleton(BONE_ORDER.map((n) => bones[n]));
   mesh.add(hips);
   hips.updateMatrixWorld(true);
   mesh.bind(skeleton);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
+  // (not drawn where the camera does not see it: round the hips, wherever they are, no pose reaches further)
+  mesh.boundingSphere = new THREE.Sphere(hips.position, CHARACTER.reach * H);
+  // (but every body is in its first picture, so that none is made ready to draw in the middle of a rally)
   mesh.frustumCulled = false;
+  mesh.onAfterRender = () => (mesh.userData.drawn = true);
   const root = new THREE.Group();
   root.add(mesh);
 
@@ -164,32 +193,62 @@ export function buildRig(H: number, kit: Kit): Rig {
   let depthMesh: THREE.SkinnedMesh | null = null;
   let depthMat: THREE.MeshBasicMaterial | null = null;
   let opacity = 1;
+  const fade = () => {
+    const ghost = opacity < 0.99;
+    material.transparent = ghost;
+    material.opacity = opacity;
+    material.depthWrite = !ghost;
+    return ghost;
+  };
   const setOpacity = (o: number) => {
     if (Math.abs(o - opacity) < 0.01) return;
     opacity = o;
-    const ghost = o < 0.99;
-    material.transparent = ghost;
-    material.opacity = o;
-    material.depthWrite = !ghost;
+    const ghost = fade();
     if (ghost && !depthMesh) {
       depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
-      depthMesh = new THREE.SkinnedMesh(geo, depthMat);
+      depthMesh = new THREE.SkinnedMesh(mesh.geometry, depthMat);
       depthMesh.bind(skeleton, mesh.bindMatrix);
-      depthMesh.frustumCulled = false;
+      depthMesh.boundingSphere = mesh.boundingSphere;
       depthMesh.renderOrder = GHOST_ORDER;
       root.add(depthMesh);
     }
     if (depthMesh) depthMesh.visible = ghost;
     mesh.renderOrder = ghost ? GHOST_ORDER + 1 : 0;
   };
+  const setDetail = (q: BodyLook) => {
+    if (q.bodySurface === surface && q.bodyDetail === fine) return false;
+    fine = q.bodyDetail;
+    mesh.geometry = shapes.at(fine);
+    if (depthMesh) depthMesh.geometry = mesh.geometry;
+    if (q.bodySurface === surface) return true;
+    surface = q.bodySurface;
+    const old = material;
+    material = makeBodyMaterial(atlas, surface);
+    material.nearFade.copy(old.nearFade);
+    fade();
+    mesh.material = material;
+    old.dispose();
+    return true;
+  };
   const dispose = () => {
-    geo.dispose();
+    shapes.dispose();
     material.dispose();
     depthMat?.dispose();
     atlas?.dispose();
     skeleton.dispose();
   };
-  return { root, mesh, bones, dims: d, material, setOpacity, dispose };
+  return {
+    root,
+    mesh,
+    bones,
+    dims: d,
+    get material() {
+      return material;
+    },
+    setOpacity,
+    setDetail,
+    dispose,
+  };
 }
 
 /** a faded athlete draws after the floor decals (their render orders are below this) */

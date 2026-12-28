@@ -1417,23 +1417,25 @@ contact rules do not know it is there.
 * **The hall.** Two tiers of seats with a crowd in the half-light, an LED ribbon
   round the balcony, boards round the free zone, roof lamps, and a varnished
   floor that mirrors the players, the net and the boards.
-* **Graphics.** Settings, Camera, **Graphics** (also in the pause menu):
-  Very low, Low, Medium, High, Very high, or Auto (the default). Each level is a
-  row in `QUALITY.levels`: how many screen pixels per CSS pixel (0.6 to the
-  screen's own, up to 3 on a phone), the shadow map (512 to 4096) and the
-  floor mirror's size (none on Low and Very low). MSAA stays on at every level:
-  without it the court lines drop out at a distance. No level draws more than
-  a 4K frame. Auto starts at High and steps down a level when the frame rate
-  stays under 50 fps. After 40 s of steady 57 fps or more it steps up again, as
-  far as Very high (a phone's own pixels), but only in a calm moment (a dead
-  ball, a menu, the pause), so a change never lands in the middle of a rally. A
-  step up that loses the frame rate comes straight back, and the next try waits
-  twice as long, so it never flickers between two levels. When a cheaper
-  picture does not raise the frame rate (a phone in low power mode is held at
-  30 fps), it goes back to the sharper one, keeps it, and stays at High or
-  below while the cap lasts. If the browser loses the graphics context above
-  High, Auto stays at High on that browser from then on. A level you pick
-  stays. F3 shows the level drawn.
+* **Graphics.** Settings, **Graphics** (the level is in the pause menu too):
+  Very low, Low, Medium, High (the default) or Very high. A level is a preset: it
+  fills in every section under **Advanced** (the resolution, the venue, the floor,
+  the players, and the shadows and glow). Change one section and the level reads
+  Custom. The game never changes any of it by itself. A lower level draws
+  everything with less detail, not softer. Medium loses the sheen on the
+  bodies and the venue. Low has simpler bodies, no reflections, no glow and
+  nothing that only dresses the venue. Very low has a floor in plain colours,
+  the crowd as one picture a row, and the light on everything worked out at its
+  corners. A machine still too slow at Very low can take the resolution down to
+  1x. MSAA is always on, because without it the court lines drop out at a
+  distance, and no level draws more than a 4K frame. The numbers are in
+  `GRAPHICS_SECTIONS` and `GRAPHICS_PRESETS`. F3 shows the level drawn.
+  Every level and every choice is pictured in
+  [docs/screenshots](docs/screenshots/) (`graphics-*.jpg`).
+* **Frame rate limit.** 30, 60 (the default), 120 or Unlimited. The game draws
+  every nth refresh of the screen, so the frames stay evenly spaced (on a 144 Hz
+  screen, 60 is every second one: 72). The play is worked out at the same steps
+  whatever the limit.
 * **First person.** Your own arm dissolves where it passes close to the lens,
   so the swing crosses the view without a cut-off sleeve in it.
 
@@ -1503,13 +1505,15 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `BEST_OF`, `MATCH`, `TUTORIAL` | The drills: each drill's own numbers, the match's rules and rotations, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
-| [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, the player's stored settings, and the help levels that set every assist at once |
+| [`graphics.ts`](src/config/graphics.ts) | `GRAPHICS_SECTIONS`, `GRAPHICS_SECTION_IDS`, `GRAPHICS_PRESETS`, `GRAPHICS_LEVEL_IDS`, `GRAPHICS_LEVEL_LABELS`, `QUALITY`, `FPS_LIMITS`, `FPS_LIMIT_IDS`, `FRAME_PACE` | The app: the sections of the picture and what each choice draws, the graphics levels that fill them in, the frame rate limit |
+| [`app.ts`](src/config/app.ts) | `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the player's stored settings, and the help levels that set every assist at once |
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, the flashback tip, net height; under
 Assists: the help level; for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
 slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
-hitter spots on the floor, keep my pick; replays, camera shake, graphics, volume, the venue, the length of a match (picked under Play), your
+hitter spots on the floor, keep my pick; replays, camera shake, graphics (a level, or a choice for each part of the
+picture), the frame rate limit, volume, the venue, the length of a match (picked under Play), your
 hitting hand, and your custom height / vert / spike power per position) are in the pause menu and
 persist in `localStorage`. Camera shake also scales the
 impact FOV punch and camera kick (0 turns them off). Stored settings are
@@ -1795,7 +1799,7 @@ src/audio/             Web Audio synthesis
 src/ui/                HUD, menus (start screen sections, pause, Settings and Athlete sheets), each drill's
                        menu text and keys, icons, touch controls overlay, crash screen, debug overlay
 src/app/               the one place that builds every part: the game shell and its frame loop, how fast
-                       the play runs, the quality governor, the autopilots, stored settings, quick-start links
+                       the play runs, the frame rate limit, the autopilots, stored settings, quick-start links
 src/main.ts            the page: menus, pause, errors
 tests/                 unit tests, the architecture rules (tests/architecture.*) and their lists
 scripts/               e2e, the trace comparison, the checks that judge a pull request by its base branch
