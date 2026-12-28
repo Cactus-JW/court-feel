@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CHARACTER } from '../config';
 import { dimsFor, type RigDims } from '../game/proportions';
 import { DIGITS, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath, type Digit } from './hand';
 import { makeBodyMaterial, type BodyMaterial } from './bodyMaterial';
@@ -155,7 +156,11 @@ export function buildRig(H: number, kit: Kit): Rig {
   mesh.bind(skeleton);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
+  // (not drawn where the camera does not see it: round the hips, wherever they are, no pose reaches further)
+  mesh.boundingSphere = new THREE.Sphere(hips.position, CHARACTER.reach * H);
+  // (but every body is in its first picture, so that none is made ready to draw in the middle of a rally)
   mesh.frustumCulled = false;
+  mesh.onAfterRender = () => (mesh.userData.drawn = true);
   const root = new THREE.Group();
   root.add(mesh);
 
@@ -175,7 +180,7 @@ export function buildRig(H: number, kit: Kit): Rig {
       depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
       depthMesh = new THREE.SkinnedMesh(geo, depthMat);
       depthMesh.bind(skeleton, mesh.bindMatrix);
-      depthMesh.frustumCulled = false;
+      depthMesh.boundingSphere = mesh.boundingSphere;
       depthMesh.renderOrder = GHOST_ORDER;
       root.add(depthMesh);
     }
