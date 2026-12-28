@@ -241,6 +241,16 @@ export class MatchTally {
       this.stats.serve.errors++;
     }
     if (this.myDig && !won) this.stats.dig.lost++;
+    this.rally();
+  }
+
+  /**
+   * A rally is over without a point, or a new one is served: nothing of the ball in play before is
+   * deciding a point now. Called with every point, and as a serve is set up (N serves a rally in
+   * play again with no point: a swing of yours just before it is no kill on their next serve into
+   * the net). What has been counted stays, and so does the last touch seen: it is not seen again.
+   */
+  rally(): void {
     this.sent = null;
     this.came = null;
     this.mySet = null;

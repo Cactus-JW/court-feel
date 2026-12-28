@@ -324,6 +324,9 @@ export class Match extends MiniRally {
 
   protected override lineUp(): void {
     const g = this.g;
+    // (a serve set up: after a point, or again in the middle of a rally, N or a serve that never
+    // came, with no point. Your numbers start the rally afresh, `MatchTally.rally`)
+    this.tally.rally();
     if (this.turnEnds) {
       this.turnEnds = false;
       this.turnHall(-this.ends as Side);

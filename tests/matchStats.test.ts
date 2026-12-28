@@ -496,6 +496,46 @@ describe("the match's numbers: your timing", () => {
   });
 });
 
+describe("the match's numbers: a rally served again (N)", () => {
+  // N in the middle of a rally serves it again, with no point: nothing of the rally that was left
+  // is still deciding a point, so nothing of it is counted on the next one
+
+  it('your spike, then N: their next serve into the net is their error, not your kill', () => {
+    const g = start('OH', { serve: -1 });
+    g.serve();
+    g.play(g.of(1, 'L'), 'pass');
+    g.aiSet(g.of(1, 'S'));
+    g.play(g.me, 'spike', { speed: 20 });
+    g.match.restartRep();
+    expect(g.match.scoreHome + g.match.scoreAway).toBe(0);
+    expect(g.serve()).not.toBe(g.me);
+    g.down(-1, 'in', true);
+    expect(g.match.scoreHome).toBe(1);
+    expect(g.stats().attack).toMatchObject({ swings: 1, kills: 0, errors: 0, blocked: 0 });
+  });
+
+  it('your dig, then N: the point you lose on the serve you are given again and never hit is no dig lost', () => {
+    const g = start('S', { serve: 1 });
+    expect(g.serve()).toBe(g.me);
+    g.play(g.of(-1, 'L'), 'pass');
+    g.aiSet(g.of(-1, 'S'));
+    g.play(g.of(-1, 'OH1'), 'spike');
+    g.play(g.me, 'dig');
+    g.match.restartRep();
+    expect(g.run(MATCH.serveClock + 8, () => g.match.scoreAway === 1)).toBe(true);
+    expect(g.stats().dig).toEqual({ digs: 1, lost: 0 });
+  }, 30_000);
+
+  it('your serve hit, then N: the serve you are given again and never hit is a serve and a serve error', () => {
+    const g = start('S', { serve: 1 });
+    expect(g.serve()).toBe(g.me);
+    g.match.restartRep();
+    expect(g.run(MATCH.serveClock + 8, () => g.match.scoreAway === 1)).toBe(true);
+    expect(g.said.some((s) => s.includes('8 SECONDS'))).toBe(true);
+    expect(g.stats().serve).toMatchObject({ serves: 2, aces: 0, errors: 1 });
+  }, 30_000);
+});
+
 describe("the match's numbers: a match played", () => {
   it('with a brain in your seat for a few minutes: the counts are the touches there were, each pass is rated as the Serve Drill rates it, and nothing adds up to more than its attempts', () => {
     const mine: ContactEvent[] = [];
