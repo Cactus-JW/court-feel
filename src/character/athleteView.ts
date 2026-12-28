@@ -12,7 +12,7 @@ import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, twoBoneIK } from './ik';
-import { buildRig, type BoneName, type Kit, type Rig } from './rig';
+import { buildRig, type BodyLook, type BoneName, type Kit, type Rig } from './rig';
 import {
   newSetStyle,
   setAfter,
@@ -305,9 +305,10 @@ export class AthleteView {
   constructor(
     public athlete: Athlete,
     readonly kit: Kit,
+    look?: BodyLook,
   ) {
     this.H = athlete.height;
-    this.rig = buildRig(this.H, kit);
+    this.rig = buildRig(this.H, kit, look);
     this.root = this.rig.root;
     const mkArm = (): ArmState => ({
       w: v3(...(ARM_KEYS.ready.w as unknown as [number, number, number])).multiplyScalar(this.H),
