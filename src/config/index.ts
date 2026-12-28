@@ -17,4 +17,5 @@ export * from './ai';
 export * from './drills';
 export * from './display';
 export * from './venues';
+export * from './graphics';
 export * from './app';

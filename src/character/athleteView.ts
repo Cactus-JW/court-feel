@@ -12,7 +12,7 @@ import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, twoBoneIK } from './ik';
-import { buildRig, type BoneName, type Kit, type Rig } from './rig';
+import { buildRig, type BodyLook, type BoneName, type Kit, type Rig } from './rig';
 import {
   newSetStyle,
   setAfter,
@@ -305,9 +305,10 @@ export class AthleteView {
   constructor(
     public athlete: Athlete,
     readonly kit: Kit,
+    look?: BodyLook,
   ) {
     this.H = athlete.height;
-    this.rig = buildRig(this.H, kit);
+    this.rig = buildRig(this.H, kit, look);
     this.root = this.rig.root;
     const mkArm = (): ArmState => ({
       w: v3(...(ARM_KEYS.ready.w as unknown as [number, number, number])).multiplyScalar(this.H),
@@ -413,6 +414,7 @@ export class AthleteView {
     const H = this.H;
     const rig = this.rig;
     const B = rig.bones;
+    rig.mesh.frustumCulled = rig.mesh.userData.drawn === true;
     // the clock went back past the last landing (a flashback, and a body built since its snapshot):
     // it has not landed yet. The landing's bend fades with the time since, and would grow without end
     if (this.landT > tr) this.landT = -10;

@@ -4,17 +4,19 @@ import {
   CHARACTER,
   COURT,
   FX,
-  GRAPHICS_LEVEL_IDS,
+  DEFAULT_SETTINGS,
+  FPS_LIMITS,
+  GRAPHICS_LEVEL_LABELS,
   MINI_RALLY,
   PLAYER,
-  QUALITY,
   SERVE,
   SIM,
   TIMING,
   TUTORIAL,
   type GraphicsLevel,
-  type GraphicsSetting,
+  type GraphicsPicks,
   type PositionId,
+  type Picture,
   type ServeKind,
   type Settings,
   type VenueId,
@@ -69,7 +71,8 @@ import { lessonStore } from './lessonStore';
 import { HELD_KEYS, heldKeys, heldMask, onAPhone, type HeldKey } from './heldKeys';
 import { Pace } from './pace';
 import { handBack, Rewind, type TapeHands, type Watch } from './rewind';
-import { pixelRatioFor, QualityGovernor } from './quality';
+import { FramePacer } from './framePacer';
+import { pictureOf, pixelRatioFor, presetOf } from '../core/graphics';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { BallPath } from '../fx/ballPath';
 import { Effects } from '../fx/effects';
@@ -79,8 +82,6 @@ import type { Chase } from '../game/wideChase';
 
 /** consecutive frames that throw before the game stops and shows the crash screen */
 const MAX_FAILED_FRAMES = 10;
-/** stored once a graphics context was lost while Auto drew above `QUALITY.autoTop` (Game.watchContext) */
-const AUTO_TOP_ONLY_KEY = 'courtfeel.graphicsAutoTopOnly';
 
 /**
  * Owns the renderer, the fixed-timestep simulation, the current drill and
@@ -298,7 +299,6 @@ export class Game implements AiHost {
     this.post = new Post(this.renderer, this.scene, this.rig.camera);
     this.applyVenue();
     this.post.preRender = () => this.arena.reflection.render(this.rig.camera);
-    this.watchContext();
     this.setGraphics(settings.graphics);
     // the net's top shakes when the ball hits it
     this.events.on('ballEvent', (e) => this.arena.ballHit(e));
@@ -470,7 +470,7 @@ export class Game implements AiHost {
     this.athletes.push(a);
     let kit: Kit = makeKit(a.team, a.role === 'L', seed);
     if (kitKind === 'coach') kit = { ...kit, jersey: 0x4a4f5c, jerseyTrim: 0x9aa0ad, shorts: 0x2a2d35, socks: 0x2a2d35, pads: 0x2a2d35 };
-    const v = new AthleteView(a, kit);
+    const v = new AthleteView(a, kit, this.picture);
     this.views.set(a, v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.scene.add(v.root);
@@ -576,7 +576,7 @@ export class Game implements AiHost {
     const old = this.views.get(a);
     if (!old) return;
     this.disposeView(old);
-    const v = new AthleteView(a, old.kit);
+    const v = new AthleteView(a, old.kit, this.picture);
     v.onFootstep = old.onFootstep;
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.views.set(a, v);
@@ -683,8 +683,8 @@ export class Game implements AiHost {
     this.applyVenue();
     this.applyVenueToBallAndSound();
     this.ball.worldChanged();
-    // the mirror's size and the quality level's choices belong to the arena that was thrown away
-    this.applyQuality();
+    // the mirror's size and what the graphics picks leave out belong to the arena that was thrown away
+    this.applyPicture();
   }
 
   /**
@@ -753,15 +753,12 @@ export class Game implements AiHost {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     // the level's pixel ratio, held under QUALITY.maxPixels for this size of view
-    const ratio = pixelRatioFor(QUALITY.levels[this.quality], window.devicePixelRatio, w, h);
-    if (ratio !== this.renderer.getPixelRatio()) {
-      this.renderer.setPixelRatio(ratio);
-      this.post.composer.setPixelRatio(ratio);
-    }
+    const ratio = pixelRatioFor(this.picture, window.devicePixelRatio, w, h);
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
-    this.post.setSize(w, h);
-    const pr = this.renderer.getPixelRatio();
-    this.arena.reflection.setSize(w * pr, h * pr);
+    const picture = this.renderer.domElement;
+    this.post.setSize(picture.width, picture.height);
+    this.arena.reflection.setSize(picture.width, picture.height);
     this.rig.resize(w / h);
   }
 
@@ -820,6 +817,8 @@ export class Game implements AiHost {
     const loop = (now: number) => {
       if (this.stopped) return;
       requestAnimationFrame(loop);
+      // the player's limit on the frame rate: this refresh of the screen keeps the last frame
+      if (!this.pacer.due(now, FPS_LIMITS[this.settings.fpsLimit])) return;
       try {
         this.frame(now);
         this.failedFrames = 0;
@@ -846,12 +845,7 @@ export class Game implements AiHost {
    * under the cinematic camera instead of showing the frame the replay posed
    */
   renderNow(dt = 1 / 60): void {
-    if (this.fx.replaying) {
-      this.renderer.info.reset();
-      this.post.render(dt);
-      this.freeRetiredArena();
-      return;
-    }
+    if (this.fx.replaying) return this.draw();
     if (this.rewind.active && this.rewindFrame(0, true)) return;
     this.render(dt);
   }
@@ -871,59 +865,39 @@ export class Game implements AiHost {
     }
   }
 
-  // ------------------------------------------------------------ graphics (quality governor)
-  /** the graphics level being drawn (QUALITY.levels): the player's, or the governor's pick on Auto */
-  get quality(): GraphicsLevel {
-    return GRAPHICS_LEVEL_IDS[this.governor.level];
+  // ------------------------------------------------------------ graphics
+  /** the graphics level the player's picks are, or custom */
+  get quality(): GraphicsLevel | 'custom' {
+    return presetOf(this.settings.graphics);
   }
-  private readonly governor = new QualityGovernor();
-  /** the Graphics setting applied (null before the first) */
-  private graphicsSetting: GraphicsSetting | null = null;
+  private readonly pacer = new FramePacer();
+  /** what is drawn: the player's choice in every section */
+  private picture: Picture = pictureOf(DEFAULT_SETTINGS.graphics);
+  /** the Graphics setting it was made from (as JSON; empty before the first) */
+  private picked = '';
 
-  private governQuality(dt: number): void {
-    if (this.manual || document.hidden) return;
-    // nothing the player times hangs on this frame: the only time Auto steps the picture up
-    const calm = this.paused || this.inMenu || this.fx.replaying || this.fx.ballDead();
-    if (this.governor.frame(dt, calm) !== null) this.applyQuality();
-  }
-
-  /**
-   * A lost graphics context while Auto drew above where it starts (the browser ran out of graphics
-   * memory): Auto stays at `QUALITY.autoTop` on this browser from then on. main.ts offers the reload.
-   */
-  private watchContext(): void {
-    try {
-      if (localStorage.getItem(AUTO_TOP_ONLY_KEY)) this.governor.lostContext();
-    } catch {
-      // no storage (a private window): nothing was learned before
-    }
-    this.renderer.domElement.addEventListener('webglcontextlost', () => {
-      if (!this.governor.auto || this.governor.level <= GRAPHICS_LEVEL_IDS.indexOf(QUALITY.autoTop)) return;
-      this.governor.lostContext();
-      try {
-        localStorage.setItem(AUTO_TOP_ONLY_KEY, '1');
-      } catch {
-        // no storage: this page load still keeps it
-      }
-    });
+  /** draw the picture as everything stands */
+  private draw(): void {
+    // new graphics picks reach one body a frame: a finer or coarser one is sculpted the first time
+    for (const v of this.views.values()) if (v.rig.setDetail(this.picture)) break;
+    this.renderer.info.reset();
+    this.post.render();
+    this.freeRetiredArena();
   }
 
-  /** the player's Graphics setting: a level of its own, or Auto (from QUALITY.autoTop) */
-  private setGraphics(g: GraphicsSetting): void {
-    if (g === this.graphicsSetting) return;
-    const first = this.graphicsSetting === null;
-    this.graphicsSetting = g;
-    if (g !== 'auto') this.governor.fix(GRAPHICS_LEVEL_IDS.indexOf(g));
-    // a fresh governor already starts there, with the longer start-up hold
-    else if (!first) this.governor.start();
-    this.applyQuality();
+  private setGraphics(picks: GraphicsPicks): void {
+    const picked = JSON.stringify(picks);
+    if (picked === this.picked) return;
+    this.picked = picked;
+    this.picture = pictureOf(picks);
+    this.applyPicture();
   }
 
-  /** draw at the current graphics level */
-  private applyQuality(): void {
-    const q = QUALITY.levels[this.quality];
-    this.post.setSamples(q.msaa);
-    this.arena.reflection.setScale(q.mirror);
+  /** draw as the player picked, from the next frame on */
+  private applyPicture(): void {
+    const q = this.picture;
+    this.post.glow = q.bloom;
+    this.arena.setDetail(q);
     const sm = this.arena.keyLight.shadow;
     const size = q.shadowMap;
     if (sm.mapSize.x !== size) {
@@ -944,8 +918,6 @@ export class Game implements AiHost {
     const realDt = Math.min((now - this.last) / 1000, SIM.maxFrameDt);
     this.last = now;
     if (realDt <= 0) return;
-    // quality changes resize the canvas, which clears it: do it before drawing this frame
-    this.governQuality(realDt);
     if (this.manual) this.renderNow(realDt);
     else this.tick(realDt, true);
     this.frameMs = performance.now() - t0;
@@ -1192,10 +1164,7 @@ export class Game implements AiHost {
     this.hud.setCrosshair(false);
     // the touch controls too: in a replay REPLAY is CAM, and a held button lets go
     this.onFrame?.();
-    if (!draw) return;
-    this.renderer.info.reset();
-    this.post.render(dt);
-    this.freeRetiredArena();
+    if (draw) this.draw();
   }
 
   /**
@@ -1539,9 +1508,7 @@ export class Game implements AiHost {
     }
     this.lastCharge = charge;
     if (!draw) return;
-    this.renderer.info.reset();
-    this.post.render(realDt);
-    this.freeRetiredArena();
+    this.draw();
     if (this.debug.visible) this.debug.update(this.debugInfo());
   }
 
@@ -1629,7 +1596,7 @@ export class Game implements AiHost {
       steps: this.stepsThisFrame,
       lines: [
         `me ${me.role} ${me.state} pos ${me.pos.x.toFixed(2)},${me.pos.y.toFixed(2)},${me.pos.z.toFixed(2)} spd ${me.speed.toFixed(2)} jump ${me.jumpH.toFixed(2)}`,
-        `graphics ${QUALITY.levels[this.quality].label}${this.governor.auto ? ` (auto${this.governor.cap ? `, capped ${this.governor.cap.toFixed(0)} fps` : ''})` : ''} x${this.renderer.getPixelRatio().toFixed(2)} · cam ${this.rig.mode} yaw ${this.rig.yaw.toFixed(2)} pitch ${this.rig.pitch.toFixed(2)} timescale ${(this.timeScale * this.slowmo).toFixed(2)}`,
+        `graphics ${this.quality === 'custom' ? 'Custom' : GRAPHICS_LEVEL_LABELS[this.quality]} x${this.renderer.getPixelRatio().toFixed(2)} · cam ${this.rig.mode} yaw ${this.rig.yaw.toFixed(2)} pitch ${this.rig.pitch.toFixed(2)} timescale ${(this.timeScale * this.slowmo).toFixed(2)}`,
         `draws ${this.renderer.info.render.calls} tris ${this.renderer.info.render.triangles} mem geo ${this.renderer.info.memory.geometries} tex ${this.renderer.info.memory.textures}`,
         this.ballDebug(),
         `action ${me.action ? me.action.kind : '-'} grade ${act?.grade ?? '-'} err ${act ? (act.err * 1000).toFixed(0) : '-'} ms${lp}`,
