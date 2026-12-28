@@ -1,6 +1,6 @@
 import { FRAME_PACE } from '../config';
 
-/** a screen's rate until it has been measured */
+/** a screen's rate until it has been measured, and the slowest usual one */
 const USUAL_HZ = 60;
 
 /**
@@ -34,6 +34,14 @@ export class FramePacer {
     // the same screen measured again: every 4th refresh one second and every 5th the next would be uneven
     if (Math.abs(middle / this.interval - 1) > FRAME_PACE.same) this.interval = middle;
     this.gaps.length = 0;
+  }
+
+  /**
+   * how far apart the frames drawn at this limit should be (ms). A machine that cannot keep up with its
+   * screen looks the same from here as a slower screen: under `USUAL_HZ` it is taken for the machine
+   */
+  gap(limit: number): number {
+    return Math.min(this.every(limit) * this.interval, 1000 / Math.min(limit, USUAL_HZ));
   }
 
   private every(limit: number): number {

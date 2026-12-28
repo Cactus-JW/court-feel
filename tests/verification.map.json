@@ -512,6 +512,11 @@
       "skill": ["match"],
       "manual": "Every run of the trace plays the default, one set. The end-to-end run plays the first set of a best of three; no check plays a best of five or a deciding set in the app. A person picks Best of 3 under Play, and sees \"best of 3\" in the title and the sets on the score line.",
       "note": "The unit tests hold that the match is as long as the length picked, and, in matchScore, what each length means: how many sets win it and which set is the deciding one."
+    },
+    "perfMonitor": {
+      "unit": ["frameStats", "settings"],
+      "skill": ["pause-settings"],
+      "manual": "The unit tests hold the numbers. No check reads them on a real screen: compare the frame rate with the browser's own, and see that the monitor covers nothing you play by."
     }
   },
   "graphics": {
@@ -778,6 +783,12 @@
     },
     "FRAME_PACE": {
       "unit": ["framePacer"]
+    },
+    "PERF_MONITOR": {
+      "unit": ["frameStats"]
+    },
+    "PERF_MONITOR_LABELS": {
+      "unit": ["settings"]
     },
     "QUALITY": {
       "unit": ["graphics"]

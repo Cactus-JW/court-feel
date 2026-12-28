@@ -2,6 +2,7 @@ import {
   BEST_OF,
   DEFAULT_SETTINGS,
   FPS_LIMIT_IDS,
+  PERF_MONITOR_IDS,
   GRAPHICS_LEVEL_IDS,
   GRAPHICS_PRESETS,
   GRAPHICS_SECTION_IDS,
@@ -56,6 +57,7 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'graphics',
   'fpsLimit',
   'bestOf',
+  'perfMonitor',
 ];
 
 /** does the OS ask for reduced motion? (false where matchMedia is unavailable) */
@@ -130,6 +132,7 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
   if (isVenueId(src.venue)) out.venue = src.venue;
   if (FPS_LIMIT_IDS.includes(src.fpsLimit as Settings['fpsLimit'])) out.fpsLimit = src.fpsLimit as Settings['fpsLimit'];
   if (BEST_OF.includes(src.bestOf as Settings['bestOf'])) out.bestOf = src.bestOf as Settings['bestOf'];
+  if (PERF_MONITOR_IDS.includes(src.perfMonitor as Settings['perfMonitor'])) out.perfMonitor = src.perfMonitor as Settings['perfMonitor'];
   // Each switch does one thing (2026-11-18). A setting that used to come with another one keeps,
   // until the player changes it, what they had chosen for that one: aim assist moved your set's
   // footwork, Set ring and bar showed who your set goes to, Landing marker showed the run-up spot,

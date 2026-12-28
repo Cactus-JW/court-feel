@@ -67,4 +67,16 @@ describe('the frame rate limit', () => {
     // back in front: still every second refresh, from the first
     expect(at120(60)).toBe(30);
   });
+
+  it('says how far apart the frames should be, and a machine that cannot keep up does not move that', () => {
+    const due = (hz: number, limit: number) => {
+      const p = new FramePacer();
+      for (let i = 0; i < 1000; i++) p.due((i * 1000) / hz, limit);
+      return Math.round(1000 / p.gap(limit));
+    };
+    expect([due(60, 60), due(120, 60), due(144, 60), due(120, 30), due(120, Infinity)]).toEqual([60, 60, 72, 30, 120]);
+    // 40 frames a second is this machine, not its screen: a number to be told about
+    expect([due(40, 60), due(40, 120), due(40, Infinity)]).toEqual([60, 60, 60]);
+    expect(due(30, 30)).toBe(30);
+  });
 });
