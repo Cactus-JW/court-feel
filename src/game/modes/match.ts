@@ -1,4 +1,4 @@
-import { AI, BALL, COURT, LEVELS, MATCH, MINI_RALLY, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
+import { AI, COURT, LEVELS, MATCH, MINI_RALLY, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
 import { moveTo } from '../../ai/brain';
 import { serveKind } from '../../ai/server';
 import { giveWay, type Mate } from '../../ai/giveWay';
@@ -10,9 +10,21 @@ import type { Brain } from '../brains';
 import type { ContactEvent } from '../contact';
 import { MatchScore, type PointCall } from '../matchScore';
 import { MatchTally, type MatchReport, type MatchStats } from '../matchStats';
-import { D_PLAY, SETTER_PLAYS, type SetPlay } from '../plays';
-import { neighbours, Rotation, SERVICE_ORDER, wrongSide, type Beside, type CourtPos, type Member, type Slot } from '../rotation';
+import { D_PLAYS, SETTER_PLAYS, type SetPlay } from '../plays';
+import {
+  neighbours,
+  PLACES,
+  Rotation,
+  SERVICE_ORDER,
+  USER_MEMBER,
+  wrongSide,
+  type Beside,
+  type CourtPos,
+  type Member,
+  type Slot,
+} from '../rotation';
 import type { RouteView } from '../routes';
+import { fromFrontZone, whollyAbove } from '../backRowAttack';
 import { JUMP_CALL, MiniRally } from './miniRally';
 import type { ModeId } from './mode';
 import { ratePass } from './receiveDrill';
@@ -24,14 +36,8 @@ const SIDES: readonly Side[] = [1, -1];
 /** the seven of a team: the six of the line-up, and the libero */
 const MEMBERS: readonly Member[] = [...SERVICE_ORDER, 'L'];
 const MEMBER_ROLE: Record<Member, PositionId> = { S: 'S', OHa: 'OH', MBa: 'MB', OPP: 'OPP', OHb: 'OH', MBb: 'MB', L: 'L' };
-/** who you are of the seven: the outside who starts at 2 and the middle who starts at 3, both in the front row */
-const USER_MEMBER: Record<PositionId, Member> = { S: 'S', OH: 'OHa', MB: 'MBa', OPP: 'OPP', L: 'L' };
-/** the six places of the order, as players say them (position 1 first) */
-const PLACES = ['right back', 'right front', 'middle front', 'left front', 'left back', 'middle back'];
 /** a team-mate, as the lines about the order name them (with their place: "the outside at 2") */
 const ROLE_NAME: Record<PositionId, string> = { S: 'setter', OH: 'outside', MB: 'middle', OPP: 'opposite', L: 'libero' };
-/** what a back-row opposite calls: the D, and nothing else */
-const D_ONLY: readonly SetPlay[] = [D_PLAY];
 
 /** one team's seven, and where its rotation stands */
 interface Squad {
@@ -352,7 +358,7 @@ export class Match extends MiniRally {
     // (by the pin you hit from: with the setter at 1 on their serve the opposite's first ball is the left pin's, `TeamAI.pinsSwapped`)
     const key = slot ? this.home.keyOf(slot) : undefined;
     this.pinsSeen = this.home.pinsSwapped;
-    const plays = !key ? null : key === 'OPP' && this.home.setterFront ? D_ONLY : SETTER_PLAYS[key];
+    const plays = !key ? null : key === 'OPP' && this.home.setterFront ? D_PLAYS : SETTER_PLAYS[key];
     if (plays !== this.plays) {
       // Your call for each pin is kept while you stay in this place: the switch back to your own
       // pin after the first ball is over, and to the other one on their next serve, is not a new
@@ -832,11 +838,10 @@ export class Match extends MiniRally {
     const back = this.backRow(a);
     if (ev.kind === 'block') return back ? 'BACK-ROW BLOCK' : null;
     if (ev.kind !== 'spike' && ev.kind !== 'tip') return null;
-    if (ev.point.y - BALL.radius <= this.g.env.netTop) return null;
+    if (!whollyAbove(ev.point.y, this.g.env.netTop)) return null;
     if (a.role === 'L') return 'LIBERO ATTACK';
     if (this.frontSet === a.side) return "ATTACK OFF THE LIBERO'S SET";
-    const from = a.airborne ? a.takeoffPos : a.pos;
-    return back && Math.abs(from.z) <= COURT.attackLine ? 'BACK-ROW ATTACK' : null;
+    return back && fromFrontZone(a) ? 'BACK-ROW ATTACK' : null;
   }
 
   override step(dt: number): void {

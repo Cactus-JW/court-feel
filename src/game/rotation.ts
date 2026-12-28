@@ -1,4 +1,4 @@
-import { MATCH } from '../config';
+import { MATCH, type PositionId } from '../config';
 
 /**
  * The six jobs on a team's side of the court, as the team's coordinator hands them out
@@ -21,6 +21,10 @@ type Spot = { x: number; z: number };
 export const SERVICE_ORDER: readonly Starter[] = MATCH.order;
 const N = SERVICE_ORDER.length;
 export const COURT_POSITIONS: readonly CourtPos[] = SERVICE_ORDER.map((_, i) => i + 1);
+/** who the player is of the seven: the outside who starts at 2 and the middle who starts at 3, both in the front row */
+export const USER_MEMBER: Record<PositionId, Member> = { S: 'S', OH: 'OHa', MB: 'MBa', OPP: 'OPP', L: 'L' };
+/** the six places of the order, as players say them (position 1 first) */
+export const PLACES: readonly string[] = ['right back', 'right front', 'middle front', 'left front', 'left back', 'middle back'];
 const FRONT: readonly CourtPos[] = MATCH.rows.front;
 const BACK: readonly CourtPos[] = MATCH.rows.back;
 
@@ -46,6 +50,11 @@ export class Rotation {
   /** the team won the serve back */
   rotate(): void {
     this.turns = (this.turns + 1) % N;
+  }
+
+  /** turn the line-up until `m` stands at `pos` (a drill picks its rotation by your place) */
+  seat(m: Starter, pos: CourtPos): void {
+    this.turns = (((SERVICE_ORDER.indexOf(m) - (pos - 1)) % N) + N) % N;
   }
 
   /** a new set: back to the line-up */

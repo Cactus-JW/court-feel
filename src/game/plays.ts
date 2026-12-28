@@ -263,6 +263,8 @@ export const D_PLAY: SetPlay = {
   short: 'D',
   lane: { x: 3.1, z: 2.0, apexAbove: 1.45, sx: 3.1, sz: 5.5, label: 'Back-row D' },
 };
+/** the back-row opposite's routes: the D is the only one */
+export const D_PLAYS: readonly SetPlay[] = [D_PLAY];
 
 /** one of the first calls (BASE_CALLS) by its short name */
 const own = (pos: 'OH' | 'MB' | 'OPP', short: string): SetPlay => BASE_CALLS[pos].find((p) => p.short === short)!;
