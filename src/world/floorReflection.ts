@@ -38,6 +38,8 @@ export class FloorReflection {
       magFilter: THREE.LinearFilter,
     });
     this.cam.layers.set(REFLECT_LAYER);
+    // (small and blurred: `buildRig` draws its coarser bodies for this camera)
+    this.cam.userData.coarseBodies = true;
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     this.black.needsUpdate = true;
     this.map = { value: this.target.texture };

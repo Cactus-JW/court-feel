@@ -182,6 +182,11 @@ export const ARENA = {
 export const CHARACTER = {
   /** no part of a body is further than this from its hips, however it is posed (heights; tests/character.test.ts adds up the bones) */
   reach: 0.85,
+  /**
+   * how finely a body is sculpted (`Picture.bodyDetail`) for its shadow and its image in the floor, which are too soft
+   * to show more: compared by eye at High in four venues
+   */
+  unseenDetail: 0.35,
   /** soft light on the edges of a figure that face up and away from the camera (0 = off) */
   rim: 0.55,
   /**
