@@ -124,7 +124,8 @@ Ask these in order and stop at the first yes.
   without saying what holds it, and what still needs a person is the map's
   `manual` lines, counted and not remembered. What it cannot tell: whether a
   check that is named holds the thing as well as the entry says.
-- **CI on every pull request.**
+- **CI on every pull request** (the end-to-end run, the repeat check and the trace
+  comparison once it is marked ready: a draft gets the rest).
 
 ### 3. Verification
 
