@@ -555,11 +555,23 @@ export class Arena {
       run(fzZ * 2, -fzX, 0, Math.PI / 2),
       run(fzZ * 2, fzX, 0, -Math.PI / 2),
     ]);
-    this.group.add(new THREE.Mesh(all, mat));
+    const boards = new THREE.Mesh(all, mat);
+    boards.renderOrder = 0.1; // (in front of the crowd: `buildStands`)
+    this.group.add(boards);
   }
 
   private buildStands(): void {
+    const mark = this.group.children.length;
     this.crowdMat = buildVenue(this.group, VENUE);
+    // three draws solid things in the order their materials were made, whatever is in front. The players, the ball and
+    // the net are in front of everything else (0), then the crowd, which hides its chairs, then the rest, and the floor last
+    for (const top of this.group.children.slice(mark))
+      top.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (!m || Array.isArray(m) || m.transparent || o.renderOrder !== 0) return;
+        const p = top.userData.part as Part | undefined;
+        o.renderOrder = p === 'fans' ? 0.2 : p === 'seats' || p === 'openSeats' ? 0.3 : 0.6;
+      });
   }
 
   private buildLights(): void {
