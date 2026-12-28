@@ -768,12 +768,21 @@ export class Match extends MiniRally {
     g.crowd(mine ? MATCH.crowd.yourSet : MATCH.crowd.theirSet, mine);
   }
 
+  /**
+   * A swing that found no ball (`SimDrill.onMiss`): no touch, so nothing is called on it, and a
+   * libero's set it missed is still the ball in the air. It is still a Miss in the player's timing,
+   * of their attack or, a swing at their own toss, of their serve (`MatchStats`).
+   */
+  override onMiss(ev: ContactEvent): void {
+    this.noteTouch(ev);
+    super.onMiss(ev);
+  }
+
   override onContact(ev: ContactEvent): void {
     // (first: the touch may end the point, a fault called on it, and it is counted before the point is)
     this.noteTouch(ev);
     super.onContact(ev);
-    // a swing that found no ball is no touch (it is reported as a spike graded Miss, at where the
-    // hand was): nothing is called on it, and a libero's set it missed is still the ball in the air
+    // a set held into a lift is graded a Miss too: a touch, and a fault, the point already ended on it
     if (ev.grade === 'Miss') return;
     const a = ev.athlete;
     const fault = this.phase === 'live' ? this.faultOf(ev) : null;

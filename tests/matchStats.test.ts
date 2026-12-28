@@ -7,6 +7,7 @@ import type { ContactEvent } from '../src/game/contact';
 import type { OutcomeKind } from '../src/game/judge';
 import { GRADES, reviewOf, SKILLS, type GradeCount, type MatchReport, type MatchStats, type Skill } from '../src/game/matchStats';
 import { Match } from '../src/game/modes/match';
+import { idleIntent } from '../src/game/intent';
 import { ratePass } from '../src/game/modes/receiveDrill';
 import { SETTER_TARGET } from '../src/game/plays';
 import type { Slot } from '../src/game/rotation';
@@ -45,6 +46,18 @@ function start(pos: PositionId, opts: { seed?: number; bestOf?: 1 | 3 | 5; serve
     const ev = { athlete: a, kind, grade: 'Good', speed: 10, point: new THREE.Vector3(a.pos.x, 1, a.pos.z), ...extra };
     match.onContact(ev as ContactEvent);
   };
+  /**
+   * `a` swings and finds no ball: reported as the contact system reports it, to the simulation
+   * (`emitContact`), which tells the match of a miss and not of a touch
+   */
+  const whiff = (a: Athlete): void =>
+    (h.sim as unknown as { touched(ev: ContactEvent): void }).touched({
+      athlete: a,
+      kind: 'spike',
+      grade: 'Miss',
+      speed: 0,
+      point: new THREE.Vector3(),
+    } as ContactEvent);
   /** an AI setter's set: on the ball and in the judge's count, and reported to no drill */
   const aiSet = (a: Athlete): void => {
     ball.lastTouch = { athlete: a, kind: 'set', t: h.sim.simTime, side: a.side };
@@ -77,7 +90,7 @@ function start(pos: PositionId, opts: { seed?: number; bestOf?: 1 | 3 | 5; serve
     }
     return false;
   };
-  return { ...h, match, inside, me, ball, of, play, aiSet, serve, down, point, run, stats: (): MatchStats => match.stats };
+  return { ...h, match, inside, me, ball, of, play, whiff, aiSet, serve, down, point, run, stats: (): MatchStats => match.stats };
 }
 
 const total = (c: GradeCount): number => GRADES.reduce((n, g) => n + c[g], 0);
@@ -235,7 +248,7 @@ describe("the match's numbers: your attack", () => {
 
   it('a swing that finds no ball is no swing: it is a Miss in your timing, and the ball that drops is nobody’s attack error', () => {
     const g = set();
-    g.match.onContact({ athlete: g.me, kind: 'spike', grade: 'Miss', speed: 0, point: new THREE.Vector3() } as ContactEvent);
+    g.whiff(g.me);
     g.down(1);
     expect(g.stats().attack).toEqual({ swings: 0, kills: 0, errors: 0, blocked: 0, fastest: 0 });
     expect(g.stats().timing.attack.Miss).toBe(1);
@@ -437,6 +450,24 @@ describe("the match's numbers: your sets", () => {
 });
 
 describe("the match's numbers: your timing", () => {
+  it('Hit clicked in a rally with the ball nowhere near you: each swing that finds no ball is a Miss of your attack in your timing, and enough of them are what the end screen says to work on', () => {
+    // (the game reports a swing that finds no ball to the drill as a miss, not a touch: the tally hears of it all the same)
+    let misses = 0;
+    const g = start('OH', { serve: -1, game: { watch: { contact: (ev) => void (ev.athlete.isUser && ev.grade === 'Miss' && misses++) } } });
+    expect(g.run(6, () => g.inside.phase === 'live')).toBe(true);
+    for (let f = 0; f < 20 * 60 && misses < MATCH.review.minTouches; f++) {
+      const far = Math.hypot(g.ball.pos.x - g.me.pos.x, g.ball.pos.z - g.me.pos.z) > 4;
+      const click = far && f % 45 === 0;
+      g.frame({ ...idleIntent(), pressed: click ? ['attack'] : [], held: click ? ['attack'] : [] });
+      g.frame({ ...idleIntent(), released: click ? ['attack'] : [] });
+    }
+    expect(misses).toBe(MATCH.review.minTouches);
+    const t = g.stats().timing;
+    expect(t.attack).toEqual({ Perfect: 0, Good: 0, Early: 0, Late: 0, Miss: misses });
+    expect(g.stats().attack.swings).toBe(0);
+    expect(reviewOf(t)).toEqual({ say: 'work', skill: 'attack', n: misses, off: misses, most: 'Miss' });
+  }, 60_000);
+
   it('every graded touch of yours is counted once, by skill and by grade: nobody else’s is', () => {
     const g = start('OH', { serve: -1 });
     g.serve();
@@ -459,7 +490,7 @@ describe("the match's numbers: your timing", () => {
   it('a swing at your own toss that finds no ball is a Miss of your serve, not of your attack', () => {
     const g = start('S', { serve: 1 });
     g.run(4, () => g.inside.phase === 'serve');
-    g.match.onContact({ athlete: g.me, kind: 'spike', grade: 'Miss', speed: 0, point: new THREE.Vector3() } as ContactEvent);
+    g.whiff(g.me);
     expect(g.stats().timing.serve.Miss).toBe(1);
     expect(total(g.stats().timing.attack)).toBe(0);
   });

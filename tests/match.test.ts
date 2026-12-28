@@ -68,6 +68,10 @@ function start(pos: PositionId, opts: { seed?: number; bestOf?: 1 | 3 | 5; serve
 const touch = (a: Athlete, kind: ContactEvent['kind'], y: number, extra: Partial<ContactEvent> = {}): ContactEvent =>
   ({ athlete: a, kind, grade: 'Good', point: new THREE.Vector3(a.pos.x, y, a.pos.z), ...extra }) as ContactEvent;
 
+/** a swing by `a` that finds no ball at height `y`, reported as the contact system reports it: to the simulation, which tells the match of a miss, not a touch */
+const whiff = (g: { sim: unknown }, a: Athlete, y: number): void =>
+  (g.sim as { touched(ev: ContactEvent): void }).touched(touch(a, 'spike', y, { grade: 'Miss', speed: 0 }));
+
 describe('the match: who is on the court', () => {
   it('seven a side, six of them on the court: the libero is on for the back-row middle', () => {
     const g = start('OH');
@@ -388,9 +392,9 @@ describe('the match: faults of the back row', () => {
     const g = live('OH');
     const back = g.match.home.players.get('OH2')!;
     back.place(0, 2, 0);
-    g.match.onContact(touch(back, 'spike', netTop + 0.6, { grade: 'Miss' }));
+    whiff(g, back, netTop + 0.6);
     const libero = g.match.home.players.get('L')!;
-    g.match.onContact(touch(libero, 'spike', netTop + 0.4, { grade: 'Miss' }));
+    whiff(g, libero, netTop + 0.4);
     expect(g.match.scoreAway).toBe(0);
     expect(g.inside.phase).toBe('live');
   });
@@ -402,7 +406,7 @@ describe('the match: faults of the back row', () => {
     libero.place(0, 2, 0);
     g.match.onContact(touch(libero, 'set', 2.2));
     front.place(1, 1, 0);
-    g.match.onContact(touch(front, 'spike', netTop + 0.6, { grade: 'Miss' }));
+    whiff(g, front, netTop + 0.6);
     expect(g.match.scoreAway).toBe(0);
     g.match.onContact(touch(front, 'spike', netTop + 0.6));
     expect(g.match.scoreAway).toBe(1);
