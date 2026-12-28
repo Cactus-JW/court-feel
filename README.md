@@ -1539,7 +1539,8 @@ The principle behind these checks, and where a new rule should live, is in
 CI (`.github/workflows/ci.yml`) runs three jobs on every pull request and on
 `main`: **check** (typecheck, ESLint, Prettier, unit tests, production build),
 **e2e** and **trace** (both below). All three are required checks for
-merging into `main`. **trace** plays every drill twice and the two runs have to
+merging into `main`. A draft gets **check** only: marking it ready starts the
+other two. **trace** plays every drill twice and the two runs have to
 be the same (`npm run trace`). On a pull request it goes on to compare with the
 commit the pull request goes into (`npm run trace:compare`): only a `feat` or a
 `fix` may differ, and every other type has to play exactly like it

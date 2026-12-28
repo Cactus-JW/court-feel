@@ -16,6 +16,14 @@
 #           frame (`npm run trace:compare`): only a feat or a fix may differ.
 # All three are required checks on main.
 #
+# A draft gets check only. e2e and trace on pull requests were two thirds of the minutes (4,423 of
+# 6,525 in the 30 days to 2026-12-28), and three quarters of those (3,297) went on a run that was
+# not its pull request's last: more commits followed. Marking a draft ready starts a
+# whole run, and so does every push after it. On a draft the two jobs carry another name: a skipped
+# job counts as a passed one, and under the required name it would let a pull request merge in the
+# moment between "ready" and the run that "ready" starts. A re-run keeps the draft state its run
+# started with, so re-running a draft's run does not start them: marking it ready does.
+#
 # On a pull request, check also runs the architecture rules as they are on the branch the pull
 # request goes into, and fails when the known lists grow (scripts/rules-from-base.mjs): a change
 # is judged by rules it did not write. .github/CODEOWNERS lists the files that judge every change.
@@ -32,6 +40,8 @@ name: CI
 
 on:
   pull_request:
+    # the three a pull request has by default, and the end of a draft
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -112,7 +122,9 @@ jobs:
       - run: npx vite build
 
   e2e:
-    name: End-to-end (headless Chromium)
+    # not on a draft (see the top)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: ${{ github.event.pull_request.draft && 'End-to-end (once marked ready)' || 'End-to-end (headless Chromium)' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -141,7 +153,9 @@ jobs:
           if-no-files-found: ignore
 
   trace:
-    name: Trace (the same play every run)
+    # not on a draft (see the top)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: ${{ github.event.pull_request.draft && 'Trace (once marked ready)' || 'Trace (the same play every run)' }}
     runs-on: ubuntu-latest
     # twice the play (here, and here against the commit this goes into), and both again with the base
     # branch's tool when a pull request changes the tool: four passes of about four minutes each
