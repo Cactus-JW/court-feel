@@ -81,6 +81,8 @@ describe('stored settings are validated', () => {
     expect(sanitizeSettings({ graphics }).graphics).toEqual({ ...GRAPHICS_PRESETS.high, resolution: '1x', floor: 'veryLow' });
     expect(sanitizeSettings({ fpsLimit: 'unlimited' }).fpsLimit).toBe('unlimited');
     for (const raw of ['90', 60, null, 'toString']) expect(sanitizeSettings({ fpsLimit: raw }).fpsLimit).toBe('60');
+    expect(sanitizeSettings({ perfMonitor: 'detailed' }).perfMonitor).toBe('detailed');
+    for (const raw of ['on', true, null, 'toString']) expect(sanitizeSettings({ perfMonitor: raw }).perfMonitor).toBe('off');
     // what was saved comes back
     const saved = { ...GRAPHICS_PRESETS.low, players: 'high' as const };
     expect(sanitizeSettings(JSON.parse(JSON.stringify({ graphics: saved }))).graphics).toEqual(saved);

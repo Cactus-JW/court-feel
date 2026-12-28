@@ -3,6 +3,8 @@ import {
   ASSIST,
   BODY,
   FPS_LIMIT_IDS,
+  PERF_MONITOR_IDS,
+  PERF_MONITOR_LABELS,
   GRAPHICS_LEVEL_IDS,
   GRAPHICS_LEVEL_LABELS,
   GRAPHICS_PRESETS,
@@ -1731,6 +1733,13 @@ export class Menu {
             () => FPS_LIMIT_IDS.indexOf(s.fpsLimit),
             (i) => (s.fpsLimit = FPS_LIMIT_IDS[i]),
             'The most frames a second. Lower keeps your device cooler and quieter. Unlimited goes as fast as your screen.',
+          ),
+          seg(
+            'Performance monitor',
+            PERF_MONITOR_IDS.map((id) => PERF_MONITOR_LABELS[id]),
+            () => PERF_MONITOR_IDS.indexOf(s.perfMonitor),
+            (i) => (s.perfMonitor = PERF_MONITOR_IDS[i]),
+            'One line in the corner while you play. Detailed adds the 1% low (the stutters) and what the CPU and the GPU take for each frame.',
           ),
         ]),
         part('Advanced', [

@@ -6,6 +6,7 @@ import {
   FX,
   DEFAULT_SETTINGS,
   FPS_LIMITS,
+  type FpsLimitId,
   GRAPHICS_LEVEL_LABELS,
   MINI_RALLY,
   PLAYER,
@@ -37,6 +38,7 @@ import { copyIntent, idleIntent, readIntent, readKeys, takeKey, type Intent } fr
 import type { Seat } from '../game/seat';
 import type { UserController } from '../game/userController';
 import { DebugOverlay, type DebugInfo } from '../ui/debug';
+import { PerfMonitor } from '../ui/perfMonitor';
 import { BallEntity, type TouchKind } from '../game/ballEntity';
 import { pastTheNet } from '../game/netLimits';
 import { BallView } from '../world/ballView';
@@ -72,6 +74,8 @@ import { HELD_KEYS, heldKeys, heldMask, onAPhone, type HeldKey } from './heldKey
 import { Pace } from './pace';
 import { handBack, Rewind, type TapeHands, type Watch } from './rewind';
 import { FramePacer } from './framePacer';
+import { FrameStats } from './frameStats';
+import { GpuTimer } from './gpuTimer';
 import { pictureOf, pixelRatioFor, presetOf } from '../core/graphics';
 import { BlockBot, isBotQuality, MatchBot, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { BallPath } from '../fx/ballPath';
@@ -104,6 +108,8 @@ export class Game implements AiHost {
   /** a listener that throws is reported, the others still run and the step carries on */
   readonly events = new Emitter<GameEvents>((err, type) => this.reportError(err, `'${String(type)}' event handler`, false));
   readonly debug: DebugOverlay;
+  private readonly monitor: PerfMonitor;
+  private readonly gpu: GpuTimer;
   readonly hud: Hud;
   /** the simulation: the athletes, the ball, the clock, the brains and the step. Everything else here draws it or drives it */
   readonly sim: Simulation;
@@ -198,9 +204,9 @@ export class Game implements AiHost {
   /** counting back into play from the pause menu (PauseFlow): the camera turns, the drill does not */
   lookWhilePaused = false;
   private last = 0;
-  private fpsAcc = 0;
-  private fpsFrames = 0;
-  fps = 60;
+  private readonly stats = new FrameStats();
+  /** the frame rate limit they were measured at */
+  private limited: FpsLimitId | null = null;
   private stepMs = 0;
   private stepsThisFrame = 0;
   private frameMs = 0;
@@ -290,6 +296,7 @@ export class Game implements AiHost {
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.info.autoReset = false;
+    this.gpu = new GpuTimer(this.renderer.getContext() as WebGL2RenderingContext);
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.tabIndex = 0;
 
@@ -307,6 +314,7 @@ export class Game implements AiHost {
     this.events.on('changeEnds', ({ ends }) => this.changeEnds(ends));
     this.input = new Input(this.renderer.domElement);
     this.debug = new DebugOverlay(container);
+    this.monitor = new PerfMonitor(container);
     this.hud = new Hud(container);
     this.hud.camera = this.rig.camera;
     this.ballView = new BallView(this.scene, this.ball);
@@ -766,6 +774,8 @@ export class Game implements AiHost {
     if (!this.inMenu) this.rig.setMode(s.firstPerson ? 'fp' : 'tp');
     this.hud.showHints = s.keyHints;
     this.setGraphics(s.graphics);
+    if (s.fpsLimit !== this.limited) this.stats.clear();
+    this.limited = s.fpsLimit;
     this.fx?.audio.setVolume(s.volume);
     this.applyUserBody();
     this.persist(s);
@@ -911,7 +921,10 @@ export class Game implements AiHost {
     // new graphics picks reach one body a frame: a finer or coarser one is sculpted the first time
     for (const v of this.views.values()) if (v.rig.setDetail(this.picture)) break;
     this.renderer.info.reset();
+    const timed = this.settings.perfMonitor === 'detailed';
+    if (timed) this.gpu.begin();
     this.post.render();
+    if (timed) this.gpu.end();
     this.freeRetiredArena();
   }
 
@@ -926,6 +939,8 @@ export class Game implements AiHost {
   /** draw as the player picked, from the next frame on */
   private applyPicture(): void {
     const q = this.picture;
+    this.stats.clear();
+    this.gpu.clear();
     this.post.glow = q.bloom;
     this.arena.setDetail(q);
     const sm = this.arena.keyLight.shadow;
@@ -945,19 +960,27 @@ export class Game implements AiHost {
       return;
     }
     const t0 = performance.now();
-    const realDt = Math.min((now - this.last) / 1000, SIM.maxFrameDt);
+    const gap = now - this.last;
+    const realDt = Math.min(gap / 1000, SIM.maxFrameDt);
     this.last = now;
     if (realDt <= 0) return;
     if (this.manual) this.renderNow(realDt);
     else this.tick(realDt, true);
     this.frameMs = performance.now() - t0;
-    this.fpsAcc += realDt;
-    this.fpsFrames++;
-    if (this.fpsAcc >= 0.5) {
-      this.fps = this.fpsFrames / this.fpsAcc;
-      this.fpsAcc = 0;
-      this.fpsFrames = 0;
-    }
+    this.stats.add(gap, this.frameMs);
+    this.showPerf();
+  }
+
+  /** the performance monitor (the player's pick: PERF_MONITOR) */
+  private showPerf(): void {
+    const mode = this.settings.perfMonitor;
+    this.monitor.show(mode);
+    if (mode === 'off') return;
+    this.monitor.update({
+      ...this.stats.now,
+      gpuMs: this.gpu.ms,
+      dueMs: this.pacer.gap(FPS_LIMITS[this.settings.fpsLimit]),
+    });
   }
 
   private tick(dt: number, draw: boolean): void {
@@ -1634,7 +1657,7 @@ export class Game implements AiHost {
     }
     const lp = this.lastPress ? ` last release err ${(this.lastPress.at * 1000).toFixed(0)} ms` : '';
     return {
-      fps: this.fps,
+      fps: this.stats.now.fps,
       frameMs: this.frameMs,
       stepMs: this.stepMs,
       steps: this.stepsThisFrame,

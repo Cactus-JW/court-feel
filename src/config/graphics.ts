@@ -12,6 +12,8 @@
 // `FPS_LIMITS`: How many frames are drawn
 //
 // `FRAME_PACE`: How the frame rate limit finds the screen's own rate
+//
+// `PERF_MONITOR`: The performance monitor: what it can show, and how it measures
 
 /**
  * How a surface takes the light. `full`: every light, the sheen and the surroundings, at every pixel.
@@ -193,4 +195,28 @@ export const FRAME_PACE = {
   give: 0.15,
   /** two readings this close (share) are the same screen, read again */
   same: 0.03,
+};
+
+/** the performance monitor (Settings, Graphics): nothing, the frame rate, or the whole line */
+export const PERF_MONITOR_LABELS = { off: 'Off', fps: 'FPS', detailed: 'Detailed' } as const;
+
+export type PerfMonitorId = keyof typeof PERF_MONITOR_LABELS;
+
+export const PERF_MONITOR_IDS = Object.keys(PERF_MONITOR_LABELS) as PerfMonitorId[];
+
+export const PERF_MONITOR = {
+  /** a new reading this often (ms): faster than this the numbers cannot be read */
+  refreshMs: 500,
+  /** the 1% low looks this far back (ms): at 60 a second, the slowest 6 of 600 frames */
+  windowMs: 10_000,
+  /** the share of frames in the 1% low, as other games and benchmarks count it */
+  lowShare: 0.01,
+  /** a gap longer than this (ms) is a tab in the background; a shorter one is a stutter, and counts */
+  awayMs: 1000,
+  /** under this share of the rate it should be (`FramePacer.gap`), the number turns red */
+  slow: 0.9,
+  /** the graphics card's time is the mean of this many frames */
+  gpuFrames: 60,
+  /** the most frames the card has been asked about and not answered for: it answers a few frames late */
+  gpuWaiting: 4,
 };

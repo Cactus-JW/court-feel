@@ -1436,6 +1436,13 @@ contact rules do not know it is there.
   every nth refresh of the screen, so the frames stay evenly spaced (on a 144 Hz
   screen, 60 is every second one: 72). The play is worked out at the same steps
   whatever the limit.
+* **Performance monitor.** Off (the default), FPS or Detailed: one line at the
+  top left while you play. Detailed adds the 1% low (the rate of the slowest frames
+  of the last ten seconds: the stutters) and how long the CPU and the GPU work on
+  a frame. At 60 a frame has 16.7 ms: far under that, the machine is resting.
+  Only some browsers report the GPU's time (Chrome and Edge on most computers);
+  in the others it is left out. The rate turns red when it is well short of 60
+  (of 30, with that limit). F3 has the draw calls and the triangles.
 * **First person.** Your own arm dissolves where it passes close to the lens,
   so the swing crosses the view without a cut-off sleeve in it.
 
@@ -1505,7 +1512,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `BEST_OF`, `MATCH`, `TUTORIAL` | The drills: each drill's own numbers, the match's rules and rotations, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
-| [`graphics.ts`](src/config/graphics.ts) | `GRAPHICS_SECTIONS`, `GRAPHICS_SECTION_IDS`, `GRAPHICS_PRESETS`, `GRAPHICS_LEVEL_IDS`, `GRAPHICS_LEVEL_LABELS`, `QUALITY`, `FPS_LIMITS`, `FPS_LIMIT_IDS`, `FRAME_PACE` | The app: the sections of the picture and what each choice draws, the graphics levels that fill them in, the frame rate limit |
+| [`graphics.ts`](src/config/graphics.ts) | `GRAPHICS_SECTIONS`, `GRAPHICS_SECTION_IDS`, `GRAPHICS_PRESETS`, `GRAPHICS_LEVEL_IDS`, `GRAPHICS_LEVEL_LABELS`, `QUALITY`, `FPS_LIMITS`, `FPS_LIMIT_IDS`, `FRAME_PACE`, `PERF_MONITOR`, `PERF_MONITOR_LABELS`, `PERF_MONITOR_IDS` | The app: the sections of the picture and what each choice draws, the graphics levels that fill them in, the frame rate limit, the performance monitor |
 | [`app.ts`](src/config/app.ts) | `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the player's stored settings, and the help levels that set every assist at once |
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, the flashback tip, net height; under
@@ -1513,7 +1520,7 @@ Assists: the help level; for hitting, passing and blocking: aim assist, approach
 slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
 hitter spots on the floor, keep my pick; replays, camera shake, graphics (a level, or a choice for each part of the
-picture), the frame rate limit, volume, the venue, the length of a match (picked under Play), your
+picture), the frame rate limit, the performance monitor, volume, the venue, the length of a match (picked under Play), your
 hitting hand, and your custom height / vert / spike power per position) are in the pause menu and
 persist in `localStorage`. Camera shake also scales the
 impact FOV punch and camera kick (0 turns them off). Stored settings are

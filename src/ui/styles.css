@@ -9,6 +9,32 @@ canvas { display: block; outline: none; }
   background: rgba(0,0,0,0.55); padding: 8px 10px; border-radius: 6px; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; }
 .debug pre { margin: 0 0 6px; white-space: pre; }
 
+/* ------------------------------------------------------------------ performance monitor */
+/* one line over the HUD, under the menus, level with the drill's title */
+.perf { display: none; position: absolute; top: 14px; left: 22px; z-index: 16; pointer-events: none; user-select: none; -webkit-user-select: none;
+  white-space: nowrap; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.8); }
+.perf.on { display: block; }
+.perf span { color: rgba(255,255,255,0.75); }
+.perf b { font-weight: 700; color: #fff; }
+.perf span:first-child b { font-size: 13px; font-weight: 800; }
+.perf.slow span:first-child b { color: var(--red); }
+.perf span + span { display: none; margin-left: 12px; }
+.perf.detailed span + span:not([hidden]) { display: inline; }
+/* no room beside the longest title, a match's: two short rows */
+@media (max-width: 1240px) {
+  body:not(.touchmode) .perf.detailed { width: min-content; }
+  body:not(.touchmode) .perf.detailed span:nth-child(3) { margin-left: 0; }
+  body:not(.touchmode) .perf.detailed span:nth-child(3)::before { content: '\A'; white-space: pre; }
+}
+/* a phone: under the calls at the top left */
+body.touchmode .perf { top: calc(48px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); font-size: 11px; }
+body.touchmode .perf span + span { margin-left: 9px; }
+/* (in a drill with its score on the same line: two short rows beside it) */
+body.touchmode .perf.detailed:has(~ .hud .hud-top:not(.short)) { width: min-content; }
+body.touchmode .perf.detailed:has(~ .hud .hud-top:not(.short)) span:nth-child(3)::before { content: '\A'; white-space: pre; }
+body.touchmode .perf.detailed:has(~ .hud .hud-top:not(.short)) span:nth-child(3) { margin-left: 0; }
+body.touchmode:has(.route-panel.open) .perf { display: none; }
+
 /* ------------------------------------------------------------------ HUD */
 :root { --gold: #ffd23f; --cyan: #4fd1ff; --orange: #ff8a3d; --red: #ff4d5e; --ink: #0b0d14; }
 .hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; user-select: none;
@@ -967,6 +993,7 @@ body.touchmode .hud-flash { bottom: calc(10px + env(safe-area-inset-bottom, 0px)
 body.touchmode .hud-hint:not(:empty) ~ .hud-flash { bottom: 64px; }
 body.touchmode .hud-flash kbd { display: none; }
 body.touchmode .hud-flash-count { right: auto; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: auto; top: calc(46px + env(safe-area-inset-top, 0px)); }
+body.touchmode .perf.on ~ .hud .hud-flash-count { top: calc(68px + env(safe-area-inset-top, 0px)); }
 body.touchmode .hud-flash-val { font-size: 20px; }
 body.touchmode .call-sheet { bottom: auto; top: calc(56px + env(safe-area-inset-top, 0px)); font-size: 11px; }
 /* touch: the route strip at the top like the call strip; the panel a sheet across the top (court beside the list), the strip hidden under it */

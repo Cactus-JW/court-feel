@@ -8,7 +8,7 @@ import { ASSIST, type SetLevel } from './skills';
 import type { BodyOverride, Hand, PositionId } from './body';
 import type { DrillSettings } from './drills';
 import type { VenueId } from './venues';
-import { GRAPHICS_PRESETS, type FpsLimitId, type GraphicsPicks } from './graphics';
+import { GRAPHICS_PRESETS, type FpsLimitId, type PerfMonitorId, type GraphicsPicks } from './graphics';
 import { AUDIO, CAMERA } from './display';
 
 /** back into a live rally from the pause menu (Esc or RESUME). Practice plays on at once. */
@@ -80,6 +80,8 @@ export interface Settings extends DrillSettings {
   graphics: GraphicsPicks;
   /** the most frames a second the game draws (FPS_LIMITS) */
   fpsLimit: FpsLimitId;
+  /** how fast the game runs, in the corner (PERF_MONITOR) */
+  perfMonitor: PerfMonitorId;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -121,6 +123,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // drawing 120 a second is twice the work of 60, all of it heat, and the play is worked out at `SIM.hz` whatever is drawn
   fpsLimit: '60',
   bestOf: 1,
+  // (the screen is for the court)
+  perfMonitor: 'off',
 };
 
 /** how much a player has played games like this: the spike lesson asks first, and each sets every assist (`HELP_LEVELS`) */
