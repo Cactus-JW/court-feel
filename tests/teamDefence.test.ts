@@ -3408,3 +3408,75 @@ describe('between points (Mini Rally)', () => {
     expect(jumps).toBeLessThan(points);
   });
 });
+
+describe('on their HIGH! only our front row goes to the net (a match, Pro, AI.wing.bunch and AI.wing.triple)', () => {
+  /**
+   * Our team (+z) in a match's fourth rotation: the setter at 4, in the front row, blocking at right
+   * front; the opposite at 1, in the back row, digging at right back. Their dig goes up off the net
+   * and their setter calls it HIGH!: our front-row pin blockers bunch in for the high ball. Nobody's
+   * touch meets the ball, so what is seen is where our players are sent.
+   */
+  const highDig = (seed: number) => {
+    const s = scene({ seed, touches: 'none' });
+    const us = s.team(1);
+    const rot = new Rotation();
+    rot.turns = 3;
+    const seats = Object.fromEntries(SLOTS.map((x) => [x, us.players.get(x)!])) as Record<Slot, Athlete>;
+    us.seatAll(seats, {
+      setterFront: true,
+      serverSlot: rot.serverSlot,
+      lineUp: {
+        receive: MATCH.receive[rot.turns],
+        server: MATCH.serverSpot,
+        keep: MATCH.keepOrder,
+        give: MATCH.orderFault.give,
+        free: false,
+      },
+    });
+    s.place(us, 'defense');
+    const them = s.team(-1, { place: 'offense' });
+    s.send(
+      { from: { x: 0, y: 1, z: -6 }, to: { x: -3, y: 2.5, z: -4 }, apex: 6 },
+      { athlete: them.players.get('L')!, kind: 'dig', side: -1 },
+    );
+    them.read = { touch: s.sim.ball.lastTouch!, setter: them.players.get('S')!, call: 'out', zone: 'out', at: { x: -3, z: -4 }, off: 4 };
+    return { s, us, them, S: us.players.get('S')!, OPP: us.players.get('OPP')! };
+  };
+
+  it('the setter at right front bunches in beside our middle, and the opposite at right back stays back to dig: a back-row player never blocks', () => {
+    const { s, us, S, OPP } = highDig(3);
+    expect(us.frontRow()).toContain(S);
+    expect(us.frontRow()).not.toContain(OPP);
+    const jobs = new Set<string>();
+    let nearest = Infinity;
+    s.run(1.8, () => {
+      jobs.add(us.brains.get(OPP)!.job);
+      nearest = Math.min(nearest, Math.abs(OPP.pos.z));
+      return false;
+    });
+    // (the opposite was sent to the net to block, and walked from right back to 0.5 m off it; the setter stayed out at the pin)
+    expect([...jobs]).not.toContain('block');
+    expect(nearest).toBeGreaterThan(COURT.attackLine);
+    expect(us.brains.get(S)!.job).toBe('block');
+    expect(S.pos.x).toBeGreaterThan(0);
+    expect(S.pos.x).toBeLessThan(AI.wing.bunch + 0.3);
+    expect(Math.abs(S.pos.z)).toBeLessThan(AI.giveWay.net);
+  });
+
+  it('their high ball to our left pin: the far wing who closes in for our triple block is the setter at right front, never the back-row opposite', () => {
+    const { s, us, them, S } = highDig(3);
+    s.run(1.0);
+    // their setter sets it high to their right pin, our left (-x): our far wing is at right front
+    s.send(
+      { from: { x: 0.5, y: 2.6, z: -0.8 }, to: { x: -4, y: 3.2, z: -0.6 }, apex: 7 },
+      { athlete: them.players.get('S')!, kind: 'set', side: -1 },
+    );
+    const wings = new Set<Athlete>();
+    s.run(1.2, () => {
+      const w = (us as unknown as { tripleWing: Athlete | null }).tripleWing;
+      if (w) wings.add(w);
+      return false;
+    });
+    expect([...wings].map((a) => a.role)).toEqual([S.role]);
+  });
+});

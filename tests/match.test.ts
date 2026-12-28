@@ -967,6 +967,30 @@ describe('the match: played', () => {
     };
     expect(play()).toBe(play());
   }, 60_000);
+
+  it('all AI at Pro, every rotation: only the front row is ever sent to the net to block. On their HIGH! the wings that bunch in are the front-row pins (the setter at right front when it is in the front row), never the back-row opposite (FIVB 14.6.2)', () => {
+    const sent = new Set<string>();
+    const setterFront = new Set<number>();
+    for (const seed of [3, 11]) {
+      const h = headlessGame('match', 'OH', seed, { autoUser: true, level: 'pro' });
+      const m = h.mode as Match;
+      const inside = m as unknown as Inside;
+      for (let f = 0; f < 160 * 60 && !m.match.over; f++) {
+        h.frame();
+        if (inside.phase !== 'live') continue;
+        for (const team of [m.home, m.away]) {
+          if (team.setterFront) setterFront.add(team.side);
+          const front = team.frontRow();
+          for (const [slot, a] of team.players)
+            if (!a.isUser && !front.includes(a) && team.brains.get(a)?.job === 'block')
+              sent.add(`seed ${seed}, side ${team.side} ${slot}, the setter in the front row ${team.setterFront}`);
+        }
+      }
+    }
+    // (the opposite at right back, sent to block on their HIGH! with the setter in the front row: on both sides by 160 s)
+    expect(setterFront.size).toBe(2);
+    expect([...sent]).toEqual([]);
+  }, 120_000);
 });
 
 describe('the match: with the setter at 1, on their serve, the opposite hits the first ball from the left pin and the outside at 2 from the right', () => {

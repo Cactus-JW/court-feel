@@ -1213,6 +1213,16 @@ export class TeamAI {
     return this.brains.get(a)?.job === 'block' || a.action?.kind === 'block';
   }
 
+  /**
+   * The jobs of our two front-row pin blockers, left then right: the outside, and the opposite, or
+   * the setter when it is in the front row (`seatOf`: the opposite then digs at right back, and a
+   * back-row player never blocks, FIVB 14.6.2). By job, not by the pin each attacks from
+   * (`pinsSwapped`): we block from our defence's places.
+   */
+  pinBlockers(): readonly [Slot, Slot] {
+    return ['OH1', this.seatOf('OPP')];
+  }
+
   frontRow(): Athlete[] {
     return (['OH1', 'MB', this.setterFront ? 'S' : 'OPP'] as Slot[]).map((s) => this.players.get(s)!).filter(Boolean);
   }
@@ -2745,13 +2755,15 @@ export class TeamAI {
           if (mb && !jobs.has(mb)) setJob(mb, 'block', this.formSpot('defense', 'MB'));
           // their setter calls HIGH: our wings bunch in for the high ball (`AI.wing.bunch`, the triple block).
           // (`read.call` is their setter's call, and it stands for the "HIGH!" shouted across the net,
-          // which a blocker hears, off a pass it has seen: not a look into the other team's mind)
+          // which a blocker hears, off a pass it has seen: not a look into the other team's mind.)
+          // The wings are our front-row pin blockers (`pinBlockers`): with the setter in the front row
+          // the right one is the setter, and the opposite stays at right back to dig (#183)
           if (
             this.ai.wing.triple > 0 &&
             this.opponents?.read?.touch === lt &&
             (this.opponents.read.call === 'out' || this.opponents.read.call === 'help')
           )
-            for (const slot of ['OH1', 'OPP'] as const) {
+            for (const slot of this.pinBlockers()) {
               const w = this.players.get(slot);
               const home = this.formSpot('defense', slot);
               const spot = { x: Math.sign(home.x) * Math.min(Math.abs(home.x), this.ai.wing.bunch), z: home.z };
@@ -3017,7 +3029,7 @@ export class TeamAI {
     if (Math.abs(atk.z) > this.ai.defence.backOff) return null;
     if (W.triple < 1 && this.routeRng.next() >= W.triple) return null;
     const r = Math.sign(atk.x);
-    const slot = (['OH1', 'OPP'] as const).find((s) => Math.sign(this.formSpot('defense', s).x) !== r);
+    const slot = this.pinBlockers().find((s) => Math.sign(this.formSpot('defense', s).x) !== r);
     const wing = slot ? this.players.get(slot) : undefined;
     if (!wing) return null;
     // beside our middle, which closes on our pin blocker lined up at the pin
