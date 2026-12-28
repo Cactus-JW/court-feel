@@ -63,6 +63,8 @@ export interface HeadlessOptions {
   level?: LevelId;
   /** the player's athlete is played by a brain, as the app's `autoUser` (an all-AI game) */
   autoUser?: boolean;
+  /** the Spike Drill: your place in the rotation (none: the position's own) */
+  at?: number;
   /** told of every touch and call, after the game's own log, and of the ball on the floor, the net or a post, and a float breaking */
   watch?: Partial<Pick<SimulationHooks, 'contact' | 'aiContact' | 'outcome' | 'ballEvent' | 'floatBreak'>>;
 }
@@ -194,7 +196,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
   };
 
   // a real drill plays here: it takes the scene's place as the simulation's drill
-  const mode = createMode(id, host, pos);
+  const mode = createMode(id, host, pos, o.at);
   sim.drill = mode;
   mode.setup();
 

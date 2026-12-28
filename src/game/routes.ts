@@ -25,6 +25,8 @@ export interface TeamPlayView {
 
 export interface RouteView {
   position: 'OH' | 'MB' | 'OPP';
+  /** the row you attack from, in a drill where you can change it (G); the panel shows both, and the 3 m line lit in the back row */
+  row?: 'front' | 'back';
   plays: readonly SetPlay[];
   /** the route you are calling (an index into `plays`): the one the setter sets you on this ball */
   on: number;
@@ -34,6 +36,11 @@ export interface RouteView {
   play: TeamPlayView | null;
   /** the setter called this pass out of system: every set goes up high */
   high: boolean;
+}
+
+/** the hitter whose colour your routes are drawn in: the back-row outside's are the pipe's, as on the setter's call cards */
+export function routeKey(v: Pick<RouteView, 'position' | 'row'>): SetterKey {
+  return v.row === 'back' && v.position === 'OH' ? 'PIPE' : v.position;
 }
 
 /** a route's tempo: a quick is first tempo, anything flatter than a hut second, a hut between, the rest a high ball */

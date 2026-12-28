@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { COACH_TOSS, COURT, RUN_RINGS, SPIKE_DRILL, type PositionId } from '../../config';
+import { AI, COACH_TOSS, COURT, RUN_RINGS, SPIKE_DRILL, type PositionId } from '../../config';
 import { R } from '../../physics/ball';
 import { solveApex } from '../../physics/solve';
 import { SetterBrain } from '../../ai/setter';
 import { Athlete } from '../athlete';
 import type { ContactEvent } from '../contact';
 import { outcomeLabel, type Outcome } from '../judge';
+import type { SetterKey } from '../setterCalls';
 import {
   attackHeight,
   laneFor,
   quickSetFor,
   quickSpot,
-  SET_PLAYS,
   SETTER_SPOT,
   SETTER_TARGET,
   setterTouchY,
@@ -22,12 +22,15 @@ import type { ApproachLine } from '../tutorial';
 import type { AttackTarget } from '../approachAssist';
 import { planFromStart, plantOf, runRings } from '../runCue';
 import { kbd } from '../../core/kbd';
-import type { GuideMark, ShadowMark, ZoneMark } from './markers';
-import { Mode } from './mode';
+import type { GuideMark, LineMark, ShadowMark, ZoneMark } from './markers';
+import { Mode, type DrillHost } from './mode';
 import { planApproach, planQuick, planToPoint, type ApproachPlan } from '../approach';
 import { BlockerBrain } from '../../ai/blocker';
 import { blockShadowOnCourt, HANDS_WIDTH, type HandSpan } from '../blockShadow';
 import type { RouteView } from '../routes';
+import { fromFrontZone, whollyAbove } from '../backRowAttack';
+import { PLACES } from '../rotation';
+import { acrossRow, spikePlace, spikePlaceFor, type SpikePlace } from '../spikePlaces';
 
 /** block practice: nobody, one blocker fronting your lane, or that blocker plus a middle closing */
 export type BlockLevel = 0 | 1 | 2;
@@ -44,10 +47,11 @@ interface Zone {
 /** opponent-court target zones (far side, z < 0) for a left-side attacker */
 const ZONES: readonly Zone[] = SPIKE_DRILL.zones.pin;
 
-/** target zones for this position: mirrored for right-side attackers; a middle hits zone 1 or 5 */
-function zonesFor(pos: PositionId): readonly Zone[] {
-  if (pos === 'MB') return SPIKE_DRILL.zones.middle;
-  if (pos === 'OPP' || pos === 'S') return ZONES.map((z) => ({ ...z, x0: -z.x1, x1: -z.x0 }));
+/** target zones for where you attack from: mirrored for right-side attackers; a middle hits zone 1 or 5 */
+function zonesFor(from: SetterKey | null): readonly Zone[] {
+  if (from === 'MB') return SPIKE_DRILL.zones.middle;
+  // (the setter's attack on two is hit right of the middle too)
+  if (from === 'OPP' || from === null) return ZONES.map((z) => ({ ...z, x0: -z.x1, x1: -z.x0 }));
   return ZONES;
 }
 
@@ -56,6 +60,12 @@ type Phase = 'intro' | 'feed' | 'live' | 'result';
 /**
  * Spike drill: a coach tosses to the setter, the setter sets the user's lane,
  * the user approaches and attacks. Timing, power and placement are scored.
+ *
+ * Where you stand in the rotation (`SpikePlace`: picked on the start screen, and G for the other
+ * row) decides the lanes: the front row's sets, the pipe or the D from behind the 3 m line, or the
+ * other pin with the setter at 1. Turned down: a back-row switch for the outside and the opposite
+ * alone, with no places. It gives the same sets, but not why the opposite is ever at the left pin,
+ * and Serve Receive, where each rotation does start you somewhere else, would need a second picker.
  */
 export class SpikeDrill extends Mode {
   readonly id = 'spike' as const;
@@ -91,8 +101,12 @@ export class SpikeDrill extends Mode {
   /** what the user's attack is heading for this rep, once the drill has worked it out (`userAttack`) */
   private attack: AttackTarget | null = null;
   private tmp = { x: 0, y: 0, z: 0 };
-  /** the routes this position calls (keys 1-5), if it has any */
-  private plays: readonly SetPlay[] | null = null;
+  /** where you stand in the rotation, and what you attack from there (null: a libero, who has no attack; the start screen does not offer it) */
+  private place: SpikePlace | null;
+  /** the routes you call there (keys 1-5), if you have any */
+  private get plays(): readonly SetPlay[] | null {
+    return this.place?.plays ?? null;
+  }
   private callIdx = 0;
   /** an approach planned before the set (quick / tempo balls) for the autopilot */
   earlyPlan: ApproachPlan | null = null;
@@ -109,10 +123,27 @@ export class SpikeDrill extends Mode {
    * old one, with the rings, the run and the block still the old call's.
    */
   private get play(): SetPlay | null {
-    return this.plays ? this.plays[this.repIdx ?? this.callIdx] : null;
+    return this.rep ? this.rep.play : this.calledNow;
   }
-  /** the call this rep was tossed for (null: not tossed yet) */
-  private repIdx: number | null = null;
+  /** the call as it stands, for the next toss */
+  private get calledNow(): SetPlay | null {
+    return this.plays ? this.plays[this.callIdx] : null;
+  }
+  /** what this rep was tossed for: the call, and whether you attack it from the back row (null: not tossed yet) */
+  private rep: { play: SetPlay | null; back: boolean } | null = null;
+  /** this ball (before the toss: the next) is a back-row attack */
+  private get back(): boolean {
+    return this.rep ? this.rep.back : !!this.place?.back;
+  }
+  /** you took off in the front zone and hit it above the net, from the back row: the rep is a fault */
+  private foul = false;
+  /** the 3 m line, lit in the back row (put on the court the first time you are there) */
+  private hotLine: LineMark | null = null;
+
+  constructor(g: DrillHost, position: PositionId, at?: number | null) {
+    super(g, position);
+    this.place = spikePlaceFor(position, at);
+  }
 
   /** the lane of the current set call */
   private get lane(): AttackLane {
@@ -125,7 +156,59 @@ export class SpikeDrill extends Mode {
       return;
     }
     const block = this.blockLevel ? ` · block: ${BLOCK_NAMES[this.blockLevel]}` : '';
-    this.g.hud.setTitle('Spike Drill · ' + this.lane.label + block);
+    // (at the position's own place the lane says it all)
+    const p = this.place;
+    const own = p?.at === spikePlaceFor(this.position)?.at;
+    const where = !p || own ? '' : `at ${p.at}, ${PLACES[p.at - 1]} · `;
+    this.g.hud.setTitle('Spike Drill · ' + where + this.lane.label + block);
+  }
+
+  courtPlace(): number | null {
+    return this.place?.at ?? null;
+  }
+
+  /**
+   * G: the same player in the other row, three turns of the rotation away. For the next ball, once
+   * this one is tossed. The routes start from the first, as they do in a new place in a Match.
+   */
+  private toggleRow(): void {
+    const g = this.g;
+    const now = this.place;
+    if (!now) return;
+    const next = spikePlace(this.position, acrossRow(now.at));
+    if (!next) {
+      g.hud.message(
+        this.position === 'MB'
+          ? 'Front row only · in the back row the libero is on for you'
+          : 'Front row only · a back-row setter may not attack above the net',
+        SPIKE_DRILL.say.row,
+      );
+      return;
+    }
+    this.place = next;
+    this.callIdx = 0;
+    const from =
+      next.setterAt === 1 && !next.back
+        ? `setter at 1: you hit from the ${next.key === 'OH' ? 'left' : 'right'} pin`
+        : next.back
+          ? 'take off behind the 3 m line'
+          : 'at the net';
+    const when = this.rep ? 'Next ball: ' : '';
+    g.hud.message(`${when}${next.back ? 'Back' : 'Front'} row · ${from}`, SPIKE_DRILL.say.row);
+    // (the target is for where you hit from; a ball already tossed keeps its own)
+    if (!this.rep) this.pickZone();
+    this.setTitle();
+    this.updateScore();
+    this.toStart();
+  }
+
+  /** not tossed yet: head to the run's start for what is called now, their block with you */
+  private toStart(): void {
+    if ((this.phase !== 'intro' && this.phase !== 'feed') || this.tossed) return;
+    const g = this.g;
+    const l = this.lane;
+    if (Math.hypot(g.me.pos.x - l.sx, g.me.pos.z - l.sz) > SPIKE_DRILL.slack) g.returnUser(l.sx, l.sz, 0);
+    this.placeBlockers();
   }
 
   /** B: cycle the opposing block off → single → double (the 3 is how many levels there are, not a number to tune) */
@@ -180,7 +263,9 @@ export class SpikeDrill extends Mode {
       b.brain.reset();
       b.a.endAction();
       if (active) {
-        b.brain.homeX = i === 0 ? laneX : 0;
+        // (the pipe is hit in the middle of the net: the second stands beside the first, not in it)
+        const beside = this.back && Math.abs(laneX) < B.middle.closeInside ? laneX + B.middle.closeInside : 0;
+        b.brain.homeX = i === 0 ? laneX : beside;
         b.a.place(b.brain.homeX, B.homeZ, Math.PI);
       } else b.a.place(i === 0 ? -B.park.x : B.park.x, B.park.z, Math.PI);
     });
@@ -242,8 +327,17 @@ export class SpikeDrill extends Mode {
 
   /** your routes and the one you are calling (the route strip and panel) */
   routes(): RouteView | null {
-    if (!this.plays || this.g.tutorial.active) return null;
-    return { position: this.position as RouteView['position'], plays: this.plays, on: this.callIdx, play: null, high: false };
+    const p = this.place;
+    if (!p?.plays || !p.key || this.g.tutorial.active) return null;
+    return {
+      position: p.key === 'PIPE' ? 'OH' : p.key,
+      // (a middle has no other row to change to)
+      row: p.key === 'MB' ? undefined : p.back ? 'back' : 'front',
+      plays: p.plays,
+      on: this.callIdx,
+      play: null,
+      high: false,
+    };
   }
 
   /** choose the set call for the next ball (0-based) */
@@ -254,12 +348,7 @@ export class SpikeDrill extends Mode {
     this.setTitle();
     g.hud.message(`Next set: ${i + 1} · ${this.plays[i].name}`, SPIKE_DRILL.say.call);
     this.updateScore();
-    // not tossed yet: head to the new approach start
-    if ((this.phase === 'intro' || this.phase === 'feed') && !this.tossed) {
-      const l = this.lane;
-      if (Math.hypot(g.me.pos.x - l.sx, g.me.pos.z - l.sz) > SPIKE_DRILL.slack) g.returnUser(l.sx, l.sz, 0);
-      this.placeBlockers();
-    }
+    this.toStart();
   }
 
   /**
@@ -276,7 +365,6 @@ export class SpikeDrill extends Mode {
     const g = this.g;
     const me = g.me;
     const cast = SPIKE_DRILL.cast;
-    this.plays = SET_PLAYS[this.position] ?? null;
     this.callIdx = 0;
     const lane = this.lane;
     g.placeUser(lane.sx, lane.sz, 0);
@@ -326,7 +414,9 @@ export class SpikeDrill extends Mode {
         this.position === 'MB'
           ? `Quick: run on the pass · jump as the setter touches it · hold LMB, release to hit${routes}`
           : this.plays
-            ? `Approach: Shift + W · plant: Space · hold LMB, release to hit${routes}`
+            ? this.back
+              ? `Back row: take off behind the 3 m line · hold LMB, release to hit${routes}`
+              : `Approach: Shift + W · plant: Space · hold LMB, release to hit${routes}`
             : 'Approach: Shift + W · plant: Space · hold LMB to wind up, release to hit',
         SPIKE_DRILL.say.intro,
         true,
@@ -336,7 +426,8 @@ export class SpikeDrill extends Mode {
 
   private pickZone(): void {
     const prev = this.zone;
-    const zones = zonesFor(this.position);
+    // (a libero's lane, as the end-to-end run still plays it, is the pipe's)
+    const zones = zonesFor(this.place ? this.place.key : 'PIPE');
     do this.zone = zones[Math.floor(this.g.rng.next() * zones.length)];
     while (prev && this.zone === prev && zones.length > 2);
     const z = this.zone;
@@ -362,9 +453,12 @@ export class SpikeDrill extends Mode {
     if (me.state === 'load') return `release ${kbd('Space')} to jump`;
     const calls = this.plays ? ` · ${kbd('1')}-${kbd(String(this.plays.length))} route · ${kbd('C')} routes` : '';
     const block = ` · ${kbd('B')} block: ${BLOCK_NAMES[this.blockLevel]}`;
+    const row = this.routes()?.row ? ` · ${kbd('G')} back row` : '';
+    if (this.back)
+      return `${kbd('Shift')}+${kbd('W')} approach · ${kbd('Space')} plant behind the 3 m line${calls} · ${kbd('G')} front row${block} · ${kbd('N')} reset rep`;
     if (this.play?.inFront !== undefined)
       return `${kbd('Shift')}+${kbd('W')} run on the pass · ${kbd('Space')} jump with the setter's touch${calls}${block} · ${kbd('V')} camera · ${kbd('N')} reset rep`;
-    return `${kbd('Shift')}+${kbd('W')} approach · ${kbd('Space')} plant & jump${calls}${block} · ${kbd('V')} camera · ${kbd('N')} reset rep`;
+    return `${kbd('Shift')}+${kbd('W')} approach · ${kbd('Space')} plant & jump${calls}${row}${block} · ${kbd('V')} camera · ${kbd('N')} reset rep`;
   }
 
   restartRep(snap = false): void {
@@ -394,7 +488,7 @@ export class SpikeDrill extends Mode {
         if (!this.tossed && this.t > T.toss) {
           this.coach.startAction('toss', g.simTime);
           this.tossed = true;
-          this.repIdx = this.callIdx;
+          this.rep = { play: this.calledNow, back: this.back };
         }
         if (this.tossed && this.t > T.release) {
           this.coach.endAction();
@@ -424,6 +518,9 @@ export class SpikeDrill extends Mode {
     const off = new THREE.Vector3();
     me.idealContact(off, new THREE.Vector3(0, 0, 0)).setY(0);
     const spot = quick ? quickSpot(SETTER_TARGET.x, 1, play!.inFront) : lane;
+    // a back-row run leaves the floor as far behind the line as an AI's (`AI.backRow`): the D's ball,
+    // 2 m off the net, would otherwise be met off a take-off 7 cm behind it
+    const behind = this.back ? COURT.attackLine + AI.backRow.clear : undefined;
     this.line.spot.x = spot.x - off.x;
     this.line.spot.z = spot.z - off.z;
     this.line.start.x = lane.sx;
@@ -456,9 +553,9 @@ export class SpikeDrill extends Mode {
             const contact = new THREE.Vector3(lane.x, y, lane.z);
             const v = { x: 0, y: 0, z: 0 };
             const arc = solveApex({ ...this.tmp }, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, v);
-            plan = planToPoint(me, g.simTime, contact, tSet + arc.T, 0, 0);
+            plan = planToPoint(me, g.simTime, contact, tSet + arc.T, 0, 0, undefined, behind);
             // (a high ball's run is planned again off the set: the assist and the autopilot wait for it)
-            to = { kind: 'point', contact, tc: tSet + arc.T, key: lt };
+            to = { kind: 'point', contact, tc: tSet + arc.T, key: lt, behind };
             if (early) this.attack = to;
           }
         }
@@ -467,8 +564,8 @@ export class SpikeDrill extends Mode {
           this.earlyFor = lt;
         }
       } else {
-        plan = planApproach(me, pred, g.simTime, 0, 0);
-        this.attack = to = { kind: 'ball', key: lt };
+        plan = planApproach(me, pred, g.simTime, 0, 0, undefined, behind);
+        this.attack = to = { kind: 'ball', key: lt, behind };
       }
       // you can't make it from where you stand: the rings keep the time of a run from its start, as in
       // the Mini Rally (`RunCue`), so every set of the drill has the same hint
@@ -539,16 +636,20 @@ export class SpikeDrill extends Mode {
       },
       dt,
     );
-    // one Outside set, block off: swallow the call and block keys until the lesson ends
+    if (this.back && !teach) this.hotLine ??= g.markers.attackLine();
+    if (this.hotLine) this.hotLine.visible = this.back;
+    // one Outside set, block off: swallow the call, row and block keys until the lesson ends
     if (this.g.tutorial.active) {
       if (this.plays) for (let i = 0; i < this.plays.length; i++) this.g.keyPressed('Digit' + (i + 1));
       this.g.keyPressed('KeyB');
+      this.g.keyPressed('KeyG');
       return;
     }
     if (this.plays) {
       for (let i = 0; i < this.plays.length; i++) if (this.g.keyPressed('Digit' + (i + 1))) this.selectCall(i);
     }
     if (this.g.keyPressed('KeyB')) this.cycleBlock();
+    if (this.g.keyPressed('KeyG')) this.toggleRow();
   }
 
   private feedBall(): void {
@@ -574,6 +675,7 @@ export class SpikeDrill extends Mode {
     this.userTouched = false;
     this.lastGrade = null;
     this.whiffed = false;
+    this.foul = false;
   }
 
   onContact(ev: ContactEvent): void {
@@ -581,6 +683,12 @@ export class SpikeDrill extends Mode {
     this.userTouched = true;
     this.lastGrade = ev;
     if (ev.grade) this.g.tutorial.noteContact(ev.grade, ev.note ?? '');
+    // the referee's call of a Match (`Match.faultOf`), made as it is there: at the hit
+    if (this.phase !== 'live' || !this.back || (ev.kind !== 'spike' && ev.kind !== 'tip') || ev.grade === 'Miss') return;
+    if (!whollyAbove(ev.point.y, this.g.env.netTop) || !fromFrontZone(ev.athlete)) return;
+    this.foul = true;
+    this.endRep(null);
+    this.g.hud.message('You took off on or over the 3 m line · from the back row, jump behind it', SPIKE_DRILL.say.fault);
   }
 
   /**
@@ -620,7 +728,8 @@ export class SpikeDrill extends Mode {
     const outWide = o?.kind === 'outside-antenna' && o.winner === -1;
     const blockTouch = this.blockLevel > 0 && lt?.kind === 'block' && lt.side === -1 && !outWide;
     let tooled = false;
-    if (ev && ev.grade !== 'Miss' && blockTouch) {
+    if (this.foul) label = 'BACK-ROW ATTACK';
+    else if (ev && ev.grade !== 'Miss' && blockTouch) {
       if (o && o.kind === 'in' && o.side === 1) label = 'BLOCKED';
       else {
         tooled = true;
@@ -664,8 +773,8 @@ export class SpikeDrill extends Mode {
   private nextRep(snap = false): void {
     const g = this.g;
     g.judge.disarm();
-    // (the next rep is the call you have made now)
-    this.repIdx = null;
+    // (the next rep is the call you have made now, from the row you are in now)
+    this.rep = null;
     const lane = this.lane;
     const me = g.me;
     this.attack = null;
@@ -688,7 +797,7 @@ export class SpikeDrill extends Mode {
     this.t = 0;
     if (p === 'feed') {
       this.tossed = false;
-      this.repIdx = null;
+      this.rep = null;
       this.line.tGo = this.line.tPlant = -1;
       this.cued = false;
       this.g.tutorial.noteFeed();

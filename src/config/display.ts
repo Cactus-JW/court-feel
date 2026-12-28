@@ -856,6 +856,12 @@ export const FX = {
    */
   blockShadow: { edge: 0.03 },
   /**
+   * The home 3 m line, lit while you attack from the back row (Spike Drill): `width` (m) from its edge
+   * away from the net towards the net, so everything lit is the front zone. The painted line is 0.05 m;
+   * lit it is wider, by eye, to be read from the start of the run 2.5 m behind it.
+   */
+  attackLine: { width: 0.12, colour: 0xffd23f, opacity: 0.85 },
+  /**
    * Where your feet go (the plant spot of an approach): a soft filled pad of `radius` (m), so it
    * never reads as one more ring beside the timing rings, and the arrows of the run towards it
    */

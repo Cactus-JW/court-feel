@@ -28,6 +28,9 @@ export const MODE_INFO: Record<ModeId, { title: string; blurb: string }> = {
   match: { title: 'Match', blurb: 'Sets to 25 with real rotations: you serve, play front row and back row, and change ends.' },
 };
 
+/** can this position play this mode? All can, but a libero in the Spike Drill: they may not attack above the net (FIVB 19.3.1.2) */
+export const playable = (id: ModeId, pos: PositionId): boolean => id !== 'spike' || pos !== 'L';
+
 /** a mode id from outside the type system (URL, storage): own keys of MODE_INFO only */
 export const isModeId = (v: unknown): v is ModeId => typeof v === 'string' && Object.hasOwn(MODE_INFO, v);
 
@@ -245,6 +248,8 @@ export abstract class Mode {
   finished?(): boolean;
   /** a match that is over: its result and the player's own numbers, for the end screen (null while it is on) */
   matchReport?(): import('../matchStats').MatchReport | null;
+  /** where you stand in the rotation, 1 to 6, in a drill where you pick it (a restart keeps it) */
+  courtPlace?(): number | null;
   /** redraw the title and the score line (the first-run lesson shortens them, and has just ended) */
   refreshHud?(): void;
   /** the approach for the set in the air: where the feet go and when (the first-run lesson reads it) */
