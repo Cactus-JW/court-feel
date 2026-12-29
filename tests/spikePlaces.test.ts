@@ -114,7 +114,7 @@ describe('the Spike Drill from the back row', () => {
   it('starts you behind the 3 m line, and the setter sets the pipe and the D', () => {
     for (const [pos, x] of [
       ['OH', -0.4],
-      ['OPP', 3.1],
+      ['OPP', 4.2],
     ] as const) {
       const g = drill(pos, 6);
       expect(g.host.me.pos.z).toBeGreaterThan(COURT.attackLine);
@@ -125,6 +125,19 @@ describe('the Spike Drill from the back row', () => {
       expect(p.x, pos).toBeCloseTo(x, 0);
       expect(p.z, pos).toBeGreaterThan(1.5);
     }
+  });
+
+  it('the D is hit from the right pin, not from inside it: met about a ball or two in from the sideline, on a run that starts at the sideline', () => {
+    // men's back-row attacks from the right at London 2012: 21 of 22 hitters met the ball within
+    // 0.7 m of the sideline, half of them within 0.23 m (`D_PLAY`)
+    const g = drill('OPP', 6);
+    expect(COURT.halfWidth - g.host.me.pos.x).toBeLessThan(0.5);
+    expect(inFlight(g)).toBe(true);
+    const p = { x: 0, y: 0, z: 0 };
+    const met = g.sim.ball.ensurePrediction(g.sim.env);
+    met.posAt(met.descendThrough(3.1, g.sim.simTime), p);
+    expect(p.x).toBeGreaterThan(COURT.halfWidth - 0.7);
+    expect(p.x).toBeLessThan(COURT.halfWidth);
   });
 
   it('every back-row run is timed to leave the floor clear of the line, as the AI’s is', () => {

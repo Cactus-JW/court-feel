@@ -257,11 +257,21 @@ function highBall(name: string, lane: AttackLane): SetPlay {
 /**
  * Back-row attack from the right (the "D"): what the opposite hits when the setter is front row.
  * As the pipe, met 2 m off the net after a take-off behind the 3 m line.
+ *
+ * It goes to the right pin, 0.3 m inside the sideline, and the run starts at the sideline. Measured
+ * on film: 22 back-row attacks from the right by seven men's teams in four matches of the London 2012
+ * Olympics (BBC broadcasts, 4 August). The hitter's body as they met the ball was 0.23 m inside the
+ * sideline in the middle case, within 0.7 m in 21 of the 22, and they had left the floor 0.25 m inside
+ * it. Volleyball Canada teaches the same run: a right-hander "starts their approach on the sideline
+ * about three meters from the 3-meter line" (Attacking the C set). Limits: each reading is good to
+ * about 0.3 m, five of the 22 are one player's, it is one tournament and an old one, and the women's
+ * matches showed too few to say. Anything from 4.0 to 4.3 fits. (It was 3.1, 1.4 m inside the
+ * sideline, a guess: the owner, watching, thought it too far in.)
  */
 export const D_PLAY: SetPlay = {
   name: 'D (back row, right)',
   short: 'D',
-  lane: { x: 3.1, z: 2.0, apexAbove: 1.45, sx: 3.1, sz: 5.5, label: 'Back-row D' },
+  lane: { x: 4.2, z: 2.0, apexAbove: 1.45, sx: 4.5, sz: 5.5, label: 'Back-row D' },
 };
 /** the back-row opposite's routes: the D is the only one */
 export const D_PLAYS: readonly SetPlay[] = [D_PLAY];

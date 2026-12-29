@@ -1185,8 +1185,9 @@ middle of a formed block can still be stuffed.
 **The dump** (Setter Drill, front row: G, then 5; in a Match the rotation puts
 you there). A back-row setter may not attack a ball above the net, and with
 three hitters at the net you are back row; in the front row the opposite is
-behind you and hits the D. The dump is your own attack on the second ball,
-from within 1.6 m of the net: short into the open floor behind their block or
+behind you and hits the D, at the right pin from behind the 3 m line. The dump
+is your own attack on the second ball, from within 1.6 m of the net: short
+into the open floor behind their block or
 (5 again) to the deep corner.
 
 It is a jump and one hand. With the dump picked your body goes up the whole
