@@ -338,7 +338,9 @@ export const RECEIVE_DRILL = {
  *   place players switch to for the attack, left front, right front and the middle. The setter's is
  *   right front, in the front row (from the back row there is no attack on two).
  * - `cast`: your setter's and the coach's kit seeds, and where the coach stands on your court,
- *   turned `coach.yaw` rad when placed.
+ *   turned `coach.yaw` rad when placed. For the D they stand at `coachLeft`: the same spot mirrored
+ *   about the setter, so the toss is as long and as high. At `coach` they were 1.3 m from the start
+ *   of your run, and stood between you and the setter (the owner, 2026-12-29: "in my way").
  * - `zones`: the target zones on their court, each a rectangle from `x0` to `x1` and `z0` to `z1`.
  *   `pin` is for a left-side attacker and is mirrored for the opposite and the setter. A middle
  *   hits zone 1 or zone 5 (`middle`, 729d7bb, 2026-11-02).
@@ -378,6 +380,7 @@ export const SPIKE_DRILL = {
   cast: {
     seed: { setter: 11, coach: 3 },
     coach: { x: 3.6, z: 6.4, yaw: 0.35 },
+    coachLeft: { x: -1.6, z: 6.4 },
   },
   zones: {
     pin: [

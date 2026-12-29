@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { COACH_TOSS, COURT, RUN_RINGS, SPIKE_DRILL, type PositionId } from '../../config';
+import { COACH_TOSS, COURT, PLAYER, RUN_RINGS, SPIKE_DRILL, type PositionId } from '../../config';
 import { R } from '../../physics/ball';
 import { solveApex } from '../../physics/solve';
+import { moveTo } from '../../ai/brain';
 import { SetterBrain } from '../../ai/setter';
 import { Athlete } from '../athlete';
 import type { ContactEvent } from '../contact';
@@ -71,6 +72,8 @@ export class SpikeDrill extends Mode {
   readonly id = 'spike' as const;
   private setter: Athlete | null = null;
   private coach!: Athlete;
+  /** the coach is still on the way to where they toss from */
+  private coachAway = false;
   private phase: Phase = 'intro';
   private t = 0;
   private zone!: Zone;
@@ -134,6 +137,11 @@ export class SpikeDrill extends Mode {
   /** this ball (before the toss: the next) is a back-row attack */
   private get back(): boolean {
     return this.rep ? this.rep.back : !!this.place?.back;
+  }
+  /** where the coach tosses from: out of the way of your run at the D, and of your view of the setter */
+  private get coachSpot(): { x: number; z: number } {
+    const { coach, coachLeft } = SPIKE_DRILL.cast;
+    return this.back && this.position === 'OPP' ? coachLeft : coach;
   }
   /** this ball's run leaves the floor at least this far off the net (undefined: a front-row run) */
   get takeoffBehind(): number | undefined {
@@ -396,9 +404,10 @@ export class SpikeDrill extends Mode {
       };
       g.setBrain(s, b);
     }
-    // coach on the right-back of our court, tossing to the setter
+    // coach in the back of our court, tossing to the setter
     this.coach = new Athlete('OPP', 1);
-    this.coach.place(cast.coach.x, cast.coach.z, cast.coach.yaw);
+    const spot = this.coachSpot;
+    this.coach.place(spot.x, spot.z, cast.coach.yaw);
     g.addAthlete(this.coach, cast.seed.coach, 'coach');
     this.spawned.push(this.coach);
     this.coach.airIntent = 'neutral';
@@ -473,8 +482,9 @@ export class SpikeDrill extends Mode {
     const g = this.g;
     const T = SPIKE_DRILL.timing;
     this.t += dt;
-    // coach faces the setter
-    this.coach.cmd.faceYaw = Math.atan2(-(SETTER_TARGET.x - this.coach.pos.x), -(SETTER_TARGET.z - this.coach.pos.z));
+    // coach faces the setter, from the spot for the row you are in (a change of row: they jog over)
+    const face = Math.atan2(-(SETTER_TARGET.x - this.coach.pos.x), -(SETTER_TARGET.z - this.coach.pos.z));
+    this.coachAway = moveTo(this.coach, this.coachSpot.x, this.coachSpot.z, { face }) > PLAYER.walkBack.near;
     switch (this.phase) {
       case 'intro':
         // the lesson's welcome: no toss yet
@@ -485,7 +495,7 @@ export class SpikeDrill extends Mode {
         if (this.t > (g.tutorial.active ? T.lessonIntro : T.intro)) this.toPhase('feed');
         break;
       case 'feed': {
-        if (g.userReturning) {
+        if (g.userReturning || this.coachAway) {
           this.t = 0;
           break;
         }

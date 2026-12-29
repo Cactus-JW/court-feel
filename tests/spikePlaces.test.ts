@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, SPIKE_DRILL, type PositionId } from '../src/config';
+import { AI, BALL, CAMERA, COURT, PLAYER, SPIKE_DRILL, type PositionId } from '../src/config';
 import type { ContactEvent } from '../src/game/contact';
 import { idleIntent } from '../src/game/intent';
 import type { SpikeDrill } from '../src/game/modes/spikeDrill';
-import { SETTER_PLAYS } from '../src/game/plays';
+import { SETTER_PLAYS, SETTER_TARGET } from '../src/game/plays';
 import { COURT_POSITIONS, Rotation, USER_MEMBER, type Starter } from '../src/game/rotation';
 import { acrossRow, spikePlace, spikePlaceFor } from '../src/game/spikePlaces';
 import { parseLaunchParams } from '../src/app/launch';
@@ -138,6 +138,79 @@ describe('the Spike Drill from the back row', () => {
     met.posAt(met.descendThrough(3.1, g.sim.simTime), p);
     expect(p.x).toBeGreaterThan(COURT.halfWidth - 0.7);
     expect(p.x).toBeLessThan(COURT.halfWidth);
+  });
+
+  it('the coach is in nobody’s way: clear of your run-up, and never between you and the setter, whatever place you hit from', () => {
+    /** how near `p` comes to the straight line from `a` to `b` (m, on the floor) */
+    const near = (p: V, a: V, b: V) => {
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
+    };
+    type V = { x: number; z: number };
+    // two shoulders' width between the two of you: room to run past
+    const room = 2 * PLAYER.shoulder;
+    for (const pos of ['OH', 'MB', 'OPP'] as const)
+      for (const at of COURT_POSITIONS) {
+        if (!spikePlace(pos, at)) continue;
+        const g = drill(pos, at);
+        expect(g.until(8, () => g.sim.ball.lastTouch?.kind === 'feed')).toBe(true);
+        const coach = g.sim.ball.lastTouch!.athlete!;
+        const setter = g.sim.athletes.find((a) => a.role === 'S' && a.side === 1)!;
+        const start = { x: g.host.me.pos.x, z: g.host.me.pos.z };
+        expect(inFlight(g)).toBe(true);
+        g.frame();
+        const plant = g.mode.approachLine().plant ?? start;
+        expect(near(coach.pos, start, plant), `${pos} at ${at}, the run`).toBeGreaterThan(room);
+        // the camera, over your right shoulder, has to see the setter past them
+        const eye = { x: start.x + CAMERA.tpShoulder, z: start.z + CAMERA.tpDistance };
+        expect(near(coach.pos, eye, setter.pos), `${pos} at ${at}, the view`).toBeGreaterThan(PLAYER.shoulder);
+      }
+  });
+
+  it('for the D the coach goes to the left of the court, and the toss is the same toss from there', () => {
+    const toss = (at: number) => {
+      const g = drill('OPP', at);
+      g.until(8, () => g.sim.ball.lastTouch?.kind === 'feed');
+      const [from, t] = [g.sim.ball.lastTouch!.athlete!.pos.clone(), g.sim.simTime];
+      expect(inFlight(g)).toBe(true);
+      return { from, t: g.sim.simTime - t };
+    };
+    const [front, back] = [toss(2), toss(1)];
+    expect(back.from.x).toBeLessThan(0);
+    expect(Math.abs(back.t - front.t)).toBeLessThan(0.05);
+    const far = (p: { x: number; z: number }) => Math.hypot(p.x - SETTER_TARGET.x, p.z - SETTER_TARGET.z);
+    expect(Math.abs(far(back.from) - far(front.from))).toBeLessThan(0.1);
+  });
+
+  it('G moves the coach too: they jog to the other spot, and toss once they are there', () => {
+    const g = drill('OPP');
+    const coach = g.sim.athletes.find((a) => a.role === 'OPP' && a !== g.host.me)!;
+    const spots: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      const from = coach.pos.x;
+      g.press('KeyG');
+      // (no jump across the court in a frame)
+      expect(Math.abs(coach.pos.x - from)).toBeLessThan(0.2);
+      expect(g.until(10, () => g.sim.ball.active && g.sim.ball.lastTouch?.kind === 'feed')).toBe(true);
+      expect(Math.hypot(coach.vel.x, coach.vel.z)).toBeLessThan(0.3);
+      spots.push(coach.pos.x);
+      g.until(20, () => !g.sim.ball.active);
+    }
+    expect(spots[0]).toBeLessThan(0);
+    expect(spots[1]).toBeGreaterThan(3);
+  });
+
+  it('G after the toss: the coach stays put until the ball you are running for is over, not across your run-up', () => {
+    const g = drill('OPP', 1);
+    expect(inFlight(g)).toBe(true);
+    const coach = g.sim.athletes.find((a) => a.role === 'OPP' && a !== g.host.me)!;
+    const { x } = coach.pos;
+    // (at 1 the other row is 4: the setter at 1, and you at the left pin)
+    g.press('KeyG');
+    for (let f = 0; f < 60; f++) g.frame();
+    expect(g.sim.ball.active).toBe(true);
+    expect(coach.pos.x).toBeCloseTo(x, 1);
   });
 
   it('every back-row run is timed to leave the floor clear of the line, as the AI’s is', () => {
