@@ -936,7 +936,7 @@ export class MiniRally extends Mode {
    */
   private keepForFlashback(): void {
     const g = this.g;
-    if (this.rewinds()) this.flash.keep(g.simTime, () => g.snapshot([this], [this.flash]));
+    if (this.rewinds()) this.flash.keep(g.simTime, (last) => g.snapshot([this], [this.flash], last));
   }
 
   tapeMoments(): number[] {

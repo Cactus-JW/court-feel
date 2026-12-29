@@ -518,8 +518,8 @@ export class Game implements AiHost {
    * drill's `state`, and the bodies and the eye as drawn (`snapshotGame`). This game, the scene's
    * objects and the page are held as they are.
    */
-  snapshot(state: readonly object[], keep: readonly object[]): Snapshot {
-    return snapshotGame([this.sim, ...state, ...this.views.values(), this.steadyEye], [this, ...keep]);
+  snapshot(state: readonly object[], keep: readonly object[], last?: Snapshot | null): Snapshot {
+    return snapshotGame([this.sim, ...state, ...this.views.values(), this.steadyEye], [this, ...keep], last);
   }
 
   setBrain(a: Athlete, b: Brain): void {
