@@ -9,5 +9,5 @@ dist
 .claude/worktrees/
 /coverage
 
-# Cloudflare's local state
-.wrangler
+# what Cloudflare's CLI writes when it deploys
+.cloudflare
