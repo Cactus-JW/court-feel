@@ -10,6 +10,7 @@ import { outcomeLabel, type Outcome } from '../judge';
 import type { SetterKey } from '../setterCalls';
 import {
   attackHeight,
+  D_HIGH,
   laneFor,
   quickSetFor,
   quickSpot,
@@ -114,8 +115,15 @@ export class SpikeDrill extends Mode {
   /** an approach planned before the set (quick / tempo balls) for the autopilot */
   earlyPlan: ApproachPlan | null = null;
   earlyFor: unknown = null;
-  /** opposing block (key B): off / single / double */
-  blockLevel: BlockLevel = 0;
+  /** the opposing block you chose with B: off, single or double (null: you have not) */
+  private blockPick: BlockLevel | null = null;
+  /**
+   * How many blockers are up. Until you press B none, but two for a high D: it is hit into a block that
+   * was there first, and without one there is nothing in it to practise.
+   */
+  get blockLevel(): BlockLevel {
+    return this.blockPick ?? (this.play === D_HIGH ? 2 : 0);
+  }
   private blockers: { a: Athlete; brain: BlockerBrain }[] = [];
   /** the block's shadow on their floor: where a straight ball from your contact cannot go */
   private shadow!: ShadowMark;
@@ -229,8 +237,7 @@ export class SpikeDrill extends Mode {
   }
 
   setBlock(level: BlockLevel): void {
-    this.blockLevel = level;
-    this.ensureBlockers();
+    this.blockPick = level;
     this.placeBlockers();
     this.setTitle();
     this.updateScore();
@@ -267,6 +274,7 @@ export class SpikeDrill extends Mode {
 
   /** each rep: the active blockers back at home facing you, the rest parked in the free zone */
   private placeBlockers(): void {
+    this.ensureBlockers();
     const laneX = this.play?.inFront !== undefined ? quickSpot(SETTER_TARGET.x, 1, this.play.inFront).x : this.lane.x;
     const B = SPIKE_DRILL.block;
     this.blockers.forEach((b, i) => {
@@ -358,7 +366,8 @@ export class SpikeDrill extends Mode {
     this.callIdx = i;
     const g = this.g;
     this.setTitle();
-    g.hud.message(`Next set: ${i + 1} · ${this.plays[i].name}`, SPIKE_DRILL.say.call);
+    const block = this.plays[i] === D_HIGH && this.blockPick === null ? ' · two blockers wait for it' : '';
+    g.hud.message(`Next set: ${i + 1} · ${this.plays[i].name}${block}`, block ? SPIKE_DRILL.say.block : SPIKE_DRILL.say.call);
     this.updateScore();
     this.toStart();
   }

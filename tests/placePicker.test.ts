@@ -18,7 +18,7 @@ describe('Stand at, on the Spike Drill panel', () => {
 
   it('gives each row its routes', () => {
     expect(placeView('OH', 6).routes).toEqual(['High', 'Bic', 'Back bic', 'Behind']);
-    expect(placeView('OPP', 1).routes).toEqual(['D']);
+    expect(placeView('OPP', 1).routes).toEqual(['D', 'Fast D', 'High D']);
     expect(placeView('OH', 6).note).toMatch(/pipe.*behind the 3 m line/);
   });
 

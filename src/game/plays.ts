@@ -273,8 +273,47 @@ export const D_PLAY: SetPlay = {
   short: 'D',
   lane: { x: 4.2, z: 2.0, apexAbove: 1.45, sx: 4.5, sz: 5.5, label: 'Back-row D' },
 };
-/** the back-row opposite's routes: the D is the only one */
-export const D_PLAYS: readonly SetPlay[] = [D_PLAY];
+/**
+ * The fast D: the same ball lower and quicker, about 0.9 s from the setter's hands where the D takes
+ * 1.3 s, so the hitter is already running as the setter touches it. On the same film (`D_PLAY`), 14
+ * sets could be timed: 8 were hit 0.75 to 1.1 s after the touch, about 1 s in the middle case, met
+ * 0.28 m inside the sideline, and the other 6 were high balls. The times were read off broadcast
+ * frames, good to about 0.1 s. It is a tempo ball as the front-row fast back is: off a good pass
+ * only, and as hard to put on the spot.
+ */
+export const D_FAST: SetPlay = {
+  name: 'Fast D (back row, right)',
+  short: 'Fast D',
+  lane: { ...D_PLAY.lane, apexAbove: PLAYBOOK.fastD, tempo: true, label: 'Back-row fast D' },
+  tier: 'tempo',
+};
+
+/**
+ * The high D: the ball a setter in trouble puts up to the right pin, called for on purpose. As high
+ * as a HIGH! D from `CONTACT.highSet.deep` m off the net, about 1.5 s in the air: easy to time, and
+ * the block is there first. Off a pass that is called HIGH! every D is that ball, by how far off the
+ * net it is set, so this one is not put up higher again (`TeamAI.pickSet`).
+ *
+ * The 6 high ones on film were met on the sideline (0.0 m), 0.3 m further out than the fast ones.
+ * Not copied: the readings are good to 0.3 m each, a ball aimed at the sideline is outside it as often
+ * as inside when it misses, and with one spot and one run for all three the run gives nothing away.
+ */
+export const D_HIGH: SetPlay = {
+  name: 'High D (up high, right)',
+  short: 'High D',
+  lane: {
+    ...D_PLAY.lane,
+    apexAbove: D_PLAY.lane.apexAbove + CONTACT.highSet.up + CONTACT.highSet.perM * (CONTACT.highSet.deep - CONTACT.highSet.near),
+    label: 'Back-row high D',
+  },
+};
+
+/**
+ * The back-row opposite's routes (keys 1 to 3; the setter's key 3 steps through them). Not from the
+ * slowest as in `SETTER_PLAYS`: the first is the one you have when you have called nothing, and that
+ * stays the D. The fast one is then on 2, where the front-row opposite's fast back is.
+ */
+export const D_PLAYS: readonly SetPlay[] = [D_PLAY, D_FAST, D_HIGH];
 
 /** one of the first calls (BASE_CALLS) by its short name */
 const own = (pos: 'OH' | 'MB' | 'OPP', short: string): SetPlay => BASE_CALLS[pos].find((p) => p.short === short)!;

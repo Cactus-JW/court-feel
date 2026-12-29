@@ -6,7 +6,7 @@ import { planFor } from '../src/game/approachAssist';
 import type { CallSheetView } from '../src/game/callRuns';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
-import { attackHeight, COVER_PLAY, D_PLAY, LANES, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { attackHeight, COVER_PLAY, D_PLAY, D_PLAYS, LANES, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { outOfOrder, type CourtPos, type Slot } from '../src/game/rotation';
 import type { SetPick } from '../src/game/setterCalls';
 import type { SetterRead } from '../src/ai/team';
@@ -587,6 +587,33 @@ describe('the match: your run (the approach assist and the run-up guide) goes by
       expect(me.state, pos).toBe('air');
       expect(me.takeoffPos.z, pos).toBeGreaterThan(COURT.attackLine + 0.2);
     }
+  });
+
+  it('off a pass called HIGH! the back-row opposite gets one ball, whichever D they called: the D, put up high', () => {
+    const g = start('OPP', { serve: 1 });
+    for (const p of [-1, 1, -1, 1, -1, 1, -1] as const) g.point(p);
+    const { home } = g.match;
+    const setter = home.players.get('S')!;
+    const balls = D_PLAYS.map((play) => {
+      // (called before the pass: once the setter has called it, a route is for the next ball)
+      home.read = null;
+      home.userPlay = play;
+      expect(home.userCall()).toBe(play);
+      ourPass(g);
+      home.read = { touch: g.sim.ball.lastTouch!, setter, call: 'out', zone: 'out', at: { x: SETTER_SPOT.x, z: 4 }, off: 4 };
+      const guide = home.userHighSet(g.sim)!;
+      for (let i = 0; i < 200; i++) {
+        const { hitter, target, apex } = home.callSet(g.sim, setter);
+        // (the run-up guide times the same ball, set from where the pass comes down)
+        if (hitter === g.host.me) return { x: target.x, z: target.z, apex, guide: guide.apex, at: guide.target.x };
+      }
+      throw new Error('never set to you');
+    });
+    expect(balls[0].x).toBeCloseTo(D_PLAY.lane.x, 6);
+    expect(balls[0].at).toBeCloseTo(D_PLAY.lane.x, 6);
+    expect(balls[0].apex).toBeGreaterThan(attackHeight(g.host.me) + D_PLAY.lane.apexAbove);
+    expect(balls[1]).toEqual(balls[0]);
+    expect(balls[2]).toEqual(balls[0]);
   });
 
   it("blocked and covered as the back-row opposite, your next ball is still the D: the high ball of the cover is the front-row pin hitter's", () => {

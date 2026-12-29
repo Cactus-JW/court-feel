@@ -1,7 +1,18 @@
 import { PLAYBOOK } from '../config';
 import { COMBOS, type Combo } from './combos';
 import { semiPlay } from './semiSystem';
-import { D_PLAY, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_TARGET, type AttackLane, type SetPlay } from './plays';
+import {
+  D_HIGH,
+  D_PLAY,
+  D_PLAYS,
+  isQuick,
+  LANES,
+  needsGoodPass,
+  SETTER_PLAYS,
+  SETTER_TARGET,
+  type AttackLane,
+  type SetPlay,
+} from './plays';
 
 /** the hitters a setter can pick, in key order: 1 outside, 2 middle, 3 opposite, 4 pipe */
 export type SetterKey = 'OH' | 'MB' | 'OPP' | 'PIPE';
@@ -56,7 +67,8 @@ export function clashes(calls: Record<SetterKey, string>): boolean {
  * - Out of system (`oos`) it is the other way round: everything goes up high, and the key again
  *   asks that hitter for their fast set all the same (a middle has no high ball, so picking
  *   them is the ask). They have to hear it in time (`canAsk`), and once they run it stays asked.
- * - Front row (`frontRow`): the opposite is in the back row and hits the D, and 5 picks the
+ * - Front row (`frontRow`): the opposite is in the back row and hits the D (D_PLAYS: 3 again steps
+ *   through its three, and their call at the net waits for the next time they are there), and 5 picks the
  *   dump (again: short or deep). A back-row setter may not attack the ball above the net.
  */
 export class SetterCalls {
@@ -88,12 +100,22 @@ export class SetterCalls {
    */
   canHold: ((k: SetterKey) => boolean) | null = null;
   private call: Record<SetterKey, number> = { OH: 0, MB: 0, OPP: 0, PIPE: 0 };
+  /** the back-row opposite's call (`frontRow`), kept apart from the one they have at the net */
+  private dCall = 0;
   private high = new Set<SetterKey>();
   private fast = new Set<SetterKey>();
   private late: SetterKey | null = null;
-  /** every call this hitter has (front row: the opposite only has the D) */
+  /** which of `plays(k)` is called */
+  private callOf(k: SetterKey): number {
+    return k === 'OPP' && this.frontRow ? this.dCall : this.call[k];
+  }
+  private setCall(k: SetterKey, i: number): void {
+    if (k === 'OPP' && this.frontRow) this.dCall = i;
+    else this.call[k] = i;
+  }
+  /** every call this hitter has (front row: the opposite's are the D's) */
   plays(k: SetterKey): readonly SetPlay[] {
-    return k === 'OPP' && this.frontRow ? [D_PLAY] : SETTER_PLAYS[k];
+    return k === 'OPP' && this.frontRow ? D_PLAYS : SETTER_PLAYS[k];
   }
 
   press(k: SetPick): void {
@@ -125,9 +147,9 @@ export class SetterCalls {
       for (const o of SETTER_KEYS) now[o] = this.play(o).short;
       const plays = this.plays(k);
       for (let i = 1; i < n; i++) {
-        const j = (this.call[k] + i) % n;
+        const j = (this.callOf(k) + i) % n;
         if (clashWith(now, k, plays[j].short)) continue;
-        this.call[k] = j;
+        this.setCall(k, j);
         return;
       }
       return;
@@ -247,20 +269,19 @@ export class SetterCalls {
 
   /** the call this hitter has on, as called before the pass (what the pass makes of it: `play`) */
   private called(k: SetterKey): SetPlay {
-    const plays = this.plays(k);
-    return plays[this.call[k] % plays.length];
+    return this.plays(k)[this.callOf(k)];
   }
 
-  /** where a hitter's high ball goes (out of system, or asked for one) */
+  /** where a hitter's high ball goes (out of system, or asked for one: a back-row opposite's is the high D, and out of system the D put up as high as the pass needs) */
   highLane(k: SetterKey): AttackLane {
     if (k === 'PIPE') return LANES.L;
-    return k === 'OPP' && this.frontRow ? D_PLAY.lane : LANES[k];
+    if (k === 'OPP' && this.frontRow) return (this.oos ? D_PLAY : D_HIGH).lane;
+    return LANES[k];
   }
 
   /** which of a hitter's calls is on, and how many they have */
   step(k: SetterKey): { i: number; n: number } {
-    const n = this.plays(k).length;
-    return { i: this.call[k] % n, n };
+    return { i: this.callOf(k), n: this.plays(k).length };
   }
 
   /** this hitter gets a high ball: asked for one, or out of system and not asked for the fast set */
@@ -278,16 +299,19 @@ export class SetterCalls {
   setCombo(c: Combo): boolean {
     if (this.locked || !this.canCall) return false;
     for (const k of SETTER_KEYS) {
-      const i = this.plays(k).findIndex((p) => p.short === c.calls[k]);
-      if (i >= 0) this.call[k] = i;
+      const i = this.plays(k).findIndex((p) => p.short === this.inCombo(c, k));
+      if (i >= 0) this.setCall(k, i);
     }
     return true;
   }
 
+  /** a combination's call for `k`: they are written for an opposite at the net, and from the back row it hits the D in all of them */
+  private inCombo(c: Combo, k: SetterKey): string {
+    return k === 'OPP' && this.frontRow ? D_PLAY.short : c.calls[k];
+  }
+
   /** the play (of `plays`: the wheel's) the calls make right now, if they are one */
   combo(plays: readonly Combo[] = COMBOS): Combo | null {
-    return (
-      plays.find((c) => SETTER_KEYS.every((k) => this.plays(k).length === 1 || this.plays(k)[this.step(k).i].short === c.calls[k])) ?? null
-    );
+    return plays.find((c) => SETTER_KEYS.every((k) => this.called(k).short === this.inCombo(c, k))) ?? null;
   }
 }

@@ -2126,9 +2126,10 @@ export class TeamAI {
     // has the whole approach and the whole net, not to the 3, the 2, the X or the back 2 they asked
     // for (with no tempo an inside ball runs them into the middle blocker). A back-row call keeps
     // its x: the pipe goes up high behind the 3 m line (PIPE_HIGH_Z, below) wherever it was called.
-    // the opposite in the back row (the setter in the front row) is set the D
+    // the opposite in the back row (the setter in the front row) is set the D: off a bad pass that one,
+    // whichever they called (they are all at one spot, and a high D is not put up higher again)
     const dBall = pick.slot === 'OPP' && this.setterFront;
-    const pin = (pick.lane === 'OH' || pick.lane === 'OPP') && !dBall;
+    const pin = pick.lane === 'OH' || pick.lane === 'OPP';
     // (off a semi-system pass the call the pass allows: semiPlay)
     const play = pick.a === user && !(outOfSystem && pin) ? mine : null;
     const call = play && play.inFront === undefined ? sideLane(play.lane, s) : null;
@@ -2168,8 +2169,8 @@ export class TeamAI {
     pred.posAt(t, from);
     const dBall = this.userSlot === 'OPP' && this.setterFront;
     const base = dBall ? sideLane(D_PLAY.lane, this.side) : laneFor(key === 'PIPE' ? 'L' : key, this.side);
-    // (a pin's called route is off, a back-row call keeps its place along the net: as `pickSet`)
-    const call = key === 'PIPE' || dBall ? this.userCall() : null;
+    // (a pin's called route is off, the D's too; a pipe keeps its place along the net: as `pickSet`)
+    const call = key === 'PIPE' ? this.userCall() : null;
     const lane = call && call.inFront === undefined ? sideLane(call.lane, this.side) : base;
     return { from, t, ...this.highSet(lane, base, from, attackHeight(user), key === 'PIPE' || dBall) };
   }

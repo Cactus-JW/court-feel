@@ -349,10 +349,12 @@ const runs = [
   ['spike', 'MB', 2],
   ['spike', 'OPP', 1],
   ['spike', 'OPP', 2],
-  // from the back row (the fourth value is the place in the rotation): the outside's pipe and bic, the opposite's D
+  // from the back row (the fourth value is the place in the rotation): the outside's pipe and bic, the opposite's three Ds
   ['spike', 'OH', 0, 6],
   ['spike', 'OH', 1, 6],
   ['spike', 'OPP', 0, 1],
+  ['spike', 'OPP', 1, 1],
+  ['spike', 'OPP', 2, 1],
   ['block', 'MB'],
   ['receive', 'L'],
   ['setter', 'S'],
