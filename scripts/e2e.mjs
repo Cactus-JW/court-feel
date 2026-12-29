@@ -951,6 +951,38 @@ phase('touch');
   await touch('touchEnd', 2);
   report.touchPanel = { opened, pressed };
   check(opened.panel && !pressed.panel && pressed.state === 'load', 'JUMP closes the open route panel and still jumps', report.touchPanel);
+  // and so is the setter's play wheel: the touch that closes it calls no play
+  await tp.evaluate(() => window.start('setter', 'S'));
+  const wheelSnap = () =>
+    tp.evaluate(() => ({
+      open: window.__court.wheelOpen,
+      state: window.__court.me.state,
+      calls: window.__court.hud.callView?.items.map((i) => i.call),
+    }));
+  const untilWheel = async (pred) => {
+    const t0 = Date.now();
+    let s = await wheelSnap();
+    while (!pred(s) && Date.now() - t0 < 30000) {
+      await wait(50);
+      s = await wheelSnap();
+    }
+    return s;
+  };
+  await untilWheel((s) => s.state === 'ground' && s.calls);
+  const playChip = await btn('.touch [data-btn="play"]');
+  await touch('touchStart', 1, playChip.x, playChip.y);
+  await touch('touchEnd', 1);
+  const wheelUp = await untilWheel((s) => s.open);
+  const j2 = await btn('.t-jump');
+  await touch('touchStart', 2, j2.x, j2.y);
+  const wheelDown = await untilWheel((s) => !s.open && s.state === 'load');
+  await touch('touchEnd', 2);
+  report.touchWheel = { wheelUp, wheelDown };
+  check(
+    wheelUp.open && !wheelDown.open && wheelDown.state === 'load' && `${wheelUp.calls}` === `${wheelDown.calls}`,
+    'JUMP closes the open play wheel, calls no play and still jumps',
+    report.touchWheel,
+  );
   await closeIdle(tctx, tp);
 }
 
