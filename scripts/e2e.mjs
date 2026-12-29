@@ -951,35 +951,32 @@ phase('touch');
   await touch('touchEnd', 2);
   report.touchPanel = { opened, pressed };
   check(opened.panel && !pressed.panel && pressed.state === 'load', 'JUMP closes the open route panel and still jumps', report.touchPanel);
-  // and so is the setter's play wheel: the touch that closes it calls no play
-  await tp.evaluate(() => window.start('setter', 'S'));
-  const wheelSnap = () =>
-    tp.evaluate(() => ({
-      open: window.__court.wheelOpen,
-      state: window.__court.me.state,
-      calls: window.__court.hud.callView?.items.map((i) => i.call),
-    }));
-  const untilWheel = async (pred) => {
-    const t0 = Date.now();
-    let s = await wheelSnap();
-    while (!pred(s) && Date.now() - t0 < 30000) {
-      await wait(50);
-      s = await wheelSnap();
-    }
-    return s;
-  };
-  await untilWheel((s) => s.state === 'ground' && s.calls);
+  // and so is the setter's play wheel: the touch that closes it calls no play. The clock is stepped by hand here:
+  // PLAY opens nothing once the pass is up, and a slow runner could be that late
+  const wheelAfter = (seconds) =>
+    tp.evaluate((sec) => {
+      const g = window.__court;
+      g.play(sec);
+      return { open: g.wheelOpen, state: g.me.state, calls: g.hud.callView?.items.map((i) => i.call).join() };
+    }, seconds);
+  await tp.evaluate(() => {
+    const g = window.__court;
+    g.manual = true;
+    g.holdRender = true;
+    g.startMode('setter', 'S');
+  });
+  await wheelAfter(0.4);
   const playChip = await btn('.touch [data-btn="play"]');
   await touch('touchStart', 1, playChip.x, playChip.y);
   await touch('touchEnd', 1);
-  const wheelUp = await untilWheel((s) => s.open);
+  const wheelUp = await wheelAfter(0.05);
   const j2 = await btn('.t-jump');
   await touch('touchStart', 2, j2.x, j2.y);
-  const wheelDown = await untilWheel((s) => !s.open && s.state === 'load');
+  const wheelDown = await wheelAfter(0.1);
   await touch('touchEnd', 2);
   report.touchWheel = { wheelUp, wheelDown };
   check(
-    wheelUp.open && !wheelDown.open && wheelDown.state === 'load' && `${wheelUp.calls}` === `${wheelDown.calls}`,
+    wheelUp.open && !wheelDown.open && wheelDown.state === 'load' && !!wheelUp.calls && wheelUp.calls === wheelDown.calls,
     'JUMP closes the open play wheel, calls no play and still jumps',
     report.touchWheel,
   );
