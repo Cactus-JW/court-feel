@@ -128,6 +128,9 @@ export interface TouchHost {
   routeView(): RouteView | null;
   /** a finger holding PLAY, or on the open play wheel, is at (x, y): the wheel points at the play under it (-1: none) */
   pointWheel(x: number, y: number): number;
+  /** the play wheel is open; and a play is lit on it, which a HIT press calls */
+  readonly wheelOpen: boolean;
+  readonly wheelPicked: boolean;
   /** is (x, y) on the open play wheel? */
   wheelAt(x: number, y: number): boolean;
   /** the finger pointing at the wheel is gone without a call (cancelled): point at nothing */
@@ -137,7 +140,7 @@ export interface TouchHost {
 }
 
 /** what `WheelFingers` needs of the game: the open play wheel */
-export type WheelHost = Pick<TouchHost, 'pointWheel' | 'wheelAt' | 'unpointWheel'>;
+export type WheelHost = Pick<TouchHost, 'pointWheel' | 'wheelAt' | 'unpointWheel' | 'wheelOpen' | 'wheelPicked'>;
 
 /**
  * The fingers that point at a play on the open wheel (the wheel sits under the touch layer, so its
@@ -153,6 +156,8 @@ export class WheelFingers {
   private onWheel = new Set<number>();
   /** fingers holding PLAY: where they came down, and whether they point at the wheel yet */
   private play = new Map<number, { x0: number; y0: number; pointing: boolean }>();
+  /** a finger has let go of a play and the game has not read it yet */
+  private calling = false;
 
   constructor(private host: WheelHost) {}
 
@@ -162,6 +167,22 @@ export class WheelFingers {
     this.onWheel.add(id);
     this.host.pointWheel(x, y);
     return true;
+  }
+
+  /**
+   * Does a finger that came down off the wheel, on `button` if any, close it? As the route panel's does
+   * (`SheetFingers.closes`), but not while a play is on its way: another finger points at one (letting go
+   * calls it) or has just let go of one, or HIT would call the one that is lit.
+   */
+  closes(button: PadButton | null): boolean {
+    if (!this.host.wheelOpen || button === 'play' || this.calling || this.onWheel.size) return false;
+    if (button === 'hit' && this.host.wheelPicked) return false;
+    return ![...this.play.values()].some((p) => p.pointing);
+  }
+
+  /** once per frame, after the game has read the input */
+  frame(): void {
+    this.calling = false;
   }
 
   /** the pad took the finger that came down at (x, y) as PLAY (letting go is C's release: the game calls what it points at) */
@@ -183,9 +204,15 @@ export class WheelFingers {
 
   /** a finger lifted (`cancelled`: the phone took it): the play a wheel finger calls, -1 for none */
   up(id: number, x: number, y: number, cancelled: boolean): number {
+    const pointing = !!this.play.get(id)?.pointing;
     const held = this.play.delete(id);
+    if (pointing && !cancelled) this.calling = true;
     if (this.onWheel.delete(id)) {
-      if (!cancelled) return this.host.pointWheel(x, y);
+      if (!cancelled) {
+        const i = this.host.pointWheel(x, y);
+        if (i >= 0) this.calling = true;
+        return i;
+      }
       this.host.unpointWheel();
     } else if (held && cancelled) this.host.unpointWheel();
     return -1;
@@ -199,6 +226,7 @@ export class WheelFingers {
   clear(): void {
     this.onWheel.clear();
     this.play.clear();
+    this.calling = false;
   }
 }
 
@@ -577,20 +605,25 @@ export class TouchControls {
     // a touch off the open route panel closes it (C, as ROUTES does) and goes on to do its own job. Turned down:
     // spending the touch on the closing, as a pop-up in an app does. The rally does not stop for the panel, so a
     // JUMP that only closed it would be a missed ball. (In a replay C is a key like any other, and would end it.)
-    if (!this.g.fx.replaying && this.sheetFingers.closes(e.clientX, e.clientY, at)) {
-      // (let go first: the other thumb may still be on ROUTES)
-      this.g.input.up('KeyC');
-      this.g.input.down('KeyC');
-      this.g.input.up('KeyC');
-    }
+    if (!this.g.fx.replaying && this.sheetFingers.closes(e.clientX, e.clientY, at)) this.pressC();
     // the open route panel is under this layer too: a finger on it scrolls it or calls the route it taps. Not in the
     // air or loading a jump: then the whole right half is HIT, panel or not
     const air = this.g.me.state === 'air' || this.g.me.state === 'load';
     if (!onButton && !air && this.sheetFingers.down(e.pointerId, e.clientX, e.clientY)) return;
     // the open play wheel is under this layer: a finger on it points at a play, not the camera (a button over it stays a button)
     if (!onButton && this.wheel.down(e.pointerId, e.clientX, e.clientY)) return;
+    // and a touch off it closes it the same way. C comes first in the game's frame, so a hitter chip picks its hitter:
+    // with the wheel left open its number was taken for a play's
+    if (!this.g.fx.replaying && this.wheel.closes(at)) this.pressC();
     this.pad.begin(e.pointerId, e.clientX, e.clientY, performance.now());
     if (this.pad.pointers.get(e.pointerId)?.button === 'play') this.wheel.holdPlay(e.pointerId, e.clientX, e.clientY);
+  }
+
+  /** one press of C, let go first: the other thumb may still be on ROUTES or PLAY */
+  private pressC(): void {
+    this.g.input.up('KeyC');
+    this.g.input.down('KeyC');
+    this.g.input.up('KeyC');
   }
 
   private onMove(e: PointerEvent): void {
@@ -638,6 +671,7 @@ export class TouchControls {
   /** per render frame: visibility, stick drawing, hold feedback (charge / load rings), context buttons */
   update(): void {
     if (!this.enabled) return;
+    this.wheel.frame();
     const g = this.g;
     this.show(!g.inMenu && !g.paused);
     if (!this.visible) return;

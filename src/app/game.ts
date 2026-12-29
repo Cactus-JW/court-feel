@@ -174,6 +174,11 @@ export class Game implements AiHost {
     return this.wheel.open ? this.wheel.pointAt(x, y) : -1;
   }
 
+  /** a play is lit on the open wheel: a HIT press calls it */
+  get wheelPicked(): boolean {
+    return this.wheel.open && this.wheel.sel >= 0;
+  }
+
   /** is (x, y) on the open play wheel? */
   wheelAt(x: number, y: number): boolean {
     return this.wheel.contains(x, y);
