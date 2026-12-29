@@ -87,9 +87,13 @@ export class Post {
 
   render(): void {
     const r = this.renderer;
+    // where everything stands is worked out once for the picture, not again for each pass of it
+    this.scene.updateMatrixWorld();
+    this.scene.matrixWorldAutoUpdate = false;
     this.preRender?.();
     r.setRenderTarget(this.target);
     r.render(this.scene, this.camera);
+    this.scene.matrixWorldAutoUpdate = true;
     const u = this.last.uniforms;
     u.uSaturation.value = this.saturation * (1 - this.grey);
     // (the passes cover every pixel they draw to: there is nothing to clear)

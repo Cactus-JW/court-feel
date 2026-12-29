@@ -106,6 +106,8 @@ export const ARENA = {
   bowl: {
     /** with fewer seats left empty than this (fraction), the crowd hides the chairs: a lower graphics level leaves them out */
     hidesSeats: 0.2,
+    /** the chairs are drawn in blocks this long (m) along each side: those out of the picture are left out */
+    seatBlock: 8,
     /** the crowd painted on one picture (Very low): its light as a share of a real fan's, as it has no dark gaps between them, and the fewest empty places in it (fraction) */
     painted: { light: 0.72, gaps: 0.1 },
     /** from the edge of the free zone to the front wall of the stands */
@@ -180,6 +182,11 @@ export const ARENA = {
 export const CHARACTER = {
   /** no part of a body is further than this from its hips, however it is posed (heights; tests/character.test.ts adds up the bones) */
   reach: 0.85,
+  /**
+   * how finely a body is sculpted (`Picture.bodyDetail`) for its shadow and its image in the floor, which are too soft
+   * to show more: compared by eye at High in four venues
+   */
+  unseenDetail: 0.35,
   /** soft light on the edges of a figure that face up and away from the camera (0 = off) */
   rim: 0.55,
   /**

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ARENA } from '../config';
+import { LEVEL_VERTEX, levelFragment } from './levelFloor';
 
 /** objects on this layer are mirrored in the floor (athletes, ball, net, boards, crowd) */
 export const REFLECT_LAYER = 1;
@@ -37,6 +38,8 @@ export class FloorReflection {
       magFilter: THREE.LinearFilter,
     });
     this.cam.layers.set(REFLECT_LAYER);
+    // (small and blurred: `buildRig` draws its coarser bodies for this camera)
+    this.cam.userData.coarseBodies = true;
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     this.black.needsUpdate = true;
     this.map = { value: this.target.texture };
@@ -97,10 +100,18 @@ export class FloorReflection {
   /** make a floor material show the mirror image. One without a sheen has no roughness: it mirrors as the boards do on average */
   apply(mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial): void {
     const plain = 'isMeshLambertMaterial' in mat;
+    // a level floor with its sheen has a shader of its own: the same light, worked out in fewer steps
+    const level = !plain && !mat.bumpMap;
+    const packed = !!mat.userData.packed;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.tRefl = this.map;
       shader.uniforms.uReflMatrix = this.matrix;
       shader.uniforms.uReflStrength = this.strength;
+      if (level) {
+        shader.vertexShader = LEVEL_VERTEX;
+        shader.fragmentShader = levelFragment(packed);
+        return;
+      }
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflMatrix;\nvarying vec4 vRefl;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvRefl = uReflMatrix * modelMatrix * vec4( transformed, 1.0 );');
@@ -125,7 +136,8 @@ export class FloorReflection {
           #include <opaque_fragment>`,
         );
     };
-    mat.customProgramCacheKey = () => (plain ? 'court-feel-floor-plain' : 'court-feel-floor');
+    mat.customProgramCacheKey = () =>
+      level ? `court-feel-floor-level${packed ? '-packed' : ''}` : plain ? 'court-feel-floor-plain' : 'court-feel-floor';
   }
 }
 

@@ -44,12 +44,12 @@ float netTopAt( float x ) {
 const PMREM = new WeakMap<THREE.WebGLRenderer, THREE.PMREMGenerator>();
 
 /** the average colour of a painted texture: what is left of the boards when they are not drawn */
-function averageOf(t: THREE.Texture): THREE.Color {
+function averageOf(image: HTMLCanvasElement): THREE.Color {
   const side = ARENA.averageSide;
   const c = document.createElement('canvas');
   c.width = c.height = side;
   const ctx = c.getContext('2d')!;
-  ctx.drawImage(t.image as HTMLCanvasElement, 0, 0, side, side);
+  ctx.drawImage(image, 0, 0, side, side);
   const d = ctx.getImageData(0, 0, side, side).data;
   const sum = new THREE.Color(0, 0, 0);
   const one = new THREE.Color();
@@ -201,8 +201,9 @@ export class Arena {
       let maps: THREE.Texture[] = [];
       let mat: THREE.MeshStandardMaterial;
       if (wood) {
-        maps = [own(painted ? wood.gray : wood.map), own(wood.rough)];
-        mat = new THREE.MeshStandardMaterial({ color, map: maps[0], roughnessMap: maps[1], roughness, metalness: 0, envMapIntensity: 1 });
+        maps = [own(painted ? wood.gray : wood.map)];
+        mat = new THREE.MeshStandardMaterial({ color, map: maps[0], roughness, metalness: 0, envMapIntensity: 1 });
+        mat.userData.packed = true;
       } else if (grit) {
         maps = [own(grit.map), own(grit.rough), own(grit.bump)];
         mat = new THREE.MeshStandardMaterial({
@@ -225,7 +226,8 @@ export class Arena {
       // no boards and no grit: their average colour
       const flat = simpler(mat, 'flat');
       flat.map = null;
-      if (mat.map) flat.color.multiply(averageOf(mat.map));
+      const image = wood ? (painted ? wood.grayBoards : wood.boards) : (grit?.map.image as HTMLCanvasElement | undefined);
+      if (image) flat.color.multiply(averageOf(image));
       return { mat, others: { plain, flat } satisfies Partial<Record<Surface, THREE.Material>>, maps };
     };
     // natural wood everywhere
@@ -553,11 +555,23 @@ export class Arena {
       run(fzZ * 2, -fzX, 0, Math.PI / 2),
       run(fzZ * 2, fzX, 0, -Math.PI / 2),
     ]);
-    this.group.add(new THREE.Mesh(all, mat));
+    const boards = new THREE.Mesh(all, mat);
+    boards.renderOrder = 0.1; // (in front of the crowd: `buildStands`)
+    this.group.add(boards);
   }
 
   private buildStands(): void {
+    const mark = this.group.children.length;
     this.crowdMat = buildVenue(this.group, VENUE);
+    // three draws solid things in the order their materials were made, whatever is in front. The players, the ball and
+    // the net are in front of everything else (0), then the crowd, which hides its chairs, then the rest, and the floor last
+    for (const top of this.group.children.slice(mark))
+      top.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (!m || Array.isArray(m) || m.transparent || o.renderOrder !== 0) return;
+        const p = top.userData.part as Part | undefined;
+        o.renderOrder = p === 'fans' ? 0.2 : p === 'seats' || p === 'openSeats' ? 0.3 : 0.6;
+      });
   }
 
   private buildLights(): void {
