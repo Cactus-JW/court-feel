@@ -39,17 +39,18 @@ interface Wood {
   grayBoards: HTMLCanvasElement;
 }
 
-/** the colours of `c` with the green of `rough` as their alpha (written as numbers: a canvas would dim the colours by it) */
-function withRoughness(c: HTMLCanvasElement, rough: HTMLCanvasElement): THREE.DataTexture {
+const pixels = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+
+/** the colours of `c` with the green of `rough` (its `pixels`) as their alpha (written as numbers: a canvas would dim the colours by it) */
+function withRoughness(c: HTMLCanvasElement, rough: Uint8ClampedArray): THREE.DataTexture {
   const [w, h] = [c.width, c.height];
-  const from = c.getContext('2d')!.getImageData(0, 0, w, h).data;
-  const r = rough.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const from = pixels(c);
   const out = new Uint8Array(from.length);
   // (a canvas goes to the GPU with its bottom row first)
   for (let y = 0; y < h; y++) {
     const to = (h - 1 - y) * w * 4;
     out.set(from.subarray(y * w * 4, (y + 1) * w * 4), to);
-    for (let x = 3; x < w * 4; x += 4) out[to + x] = r[y * w * 4 + x - 2];
+    for (let x = 3; x < w * 4; x += 4) out[to + x] = rough[y * w * 4 + x - 2];
   }
   const t = new THREE.DataTexture(out, w, h);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -138,7 +139,9 @@ function paintWood(tileMetres: number): Wood {
   const [gc, gctx] = canvas(size, size);
   gctx.filter = 'grayscale(1) brightness(1.55) contrast(0.55)';
   gctx.drawImage(c, 0, 0);
-  return { map: withRoughness(c, rc), gray: withRoughness(gc, rc), boards: c, grayBoards: gc };
+  // (read once for both: a canvas read twice is slow to read, and Chrome warns of it)
+  const rough = pixels(rc);
+  return { map: withRoughness(c, rough), gray: withRoughness(gc, rough), boards: c, grayBoards: gc };
 }
 
 /**
