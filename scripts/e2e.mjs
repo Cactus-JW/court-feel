@@ -886,6 +886,7 @@ phase('touch');
         held: [...g.input.held],
         action: g.me.action?.kind ?? null,
         yaw: g.rig.yaw,
+        panel: !!document.querySelector('.route-panel.open'),
       };
     });
   const btn = (sel) =>
@@ -939,6 +940,17 @@ phase('touch');
   console.log('touch', t.ok ? 'ok' : 'FAILED', JSON.stringify(s));
   console.log('touch step ms', JSON.stringify(stepMs));
   check(t.ok, 'touch controls drive run, load, jump, wind-up and swing', s);
+  // the route panel is a pop-up: a touch off it closes it, and the same touch still does its job
+  await untilSnap((s) => s.state === 'ground');
+  const chip = await btn('.touch [data-btn="play"]');
+  await touch('touchStart', 1, chip.x, chip.y);
+  await touch('touchEnd', 1);
+  const opened = await untilSnap((s) => s.panel);
+  await touch('touchStart', 2, j.x, j.y);
+  const pressed = await untilSnap((s) => !s.panel && s.state === 'load');
+  await touch('touchEnd', 2);
+  report.touchPanel = { opened, pressed };
+  check(opened.panel && !pressed.panel && pressed.state === 'load', 'JUMP closes the open route panel and still jumps', report.touchPanel);
   await closeIdle(tctx, tp);
 }
 
