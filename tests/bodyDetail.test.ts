@@ -5,6 +5,8 @@ import { pictureOf } from '../src/core/graphics';
 import { makeKit } from '../src/character/kits';
 import { buildRig, type BodyLook } from '../src/character/rig';
 import { shows, simpler, Surfaces } from '../src/world/detail';
+import { inBlocks } from '../src/world/stands';
+import { Post } from '../src/fx/post';
 
 // A lower graphics level draws the same players and the same hall with less in them. The body a player reads
 // (how tall, how far the arms reach, which team) must not change with it.
@@ -114,6 +116,118 @@ describe('a body at each graphics level', () => {
       const bodies = rig.root.children.flatMap((c) => ((c as THREE.SkinnedMesh).isSkinnedMesh ? [c as THREE.SkinnedMesh] : []));
       expect(new Set(bodies.map((m) => m.geometry)).size).toBe(1);
     }
+  });
+});
+
+describe('what a pass of the picture does not show is not worked out for it', () => {
+  type Pass = (mesh: THREE.SkinnedMesh, when: 'before' | 'after') => void;
+  const mirror = new THREE.PerspectiveCamera();
+  mirror.userData.coarseBodies = true;
+  const eye = new THREE.PerspectiveCamera();
+  // (what three passes them is not looked at, but for the camera)
+  const call = (f: unknown, mesh: THREE.SkinnedMesh, camera: THREE.Camera) =>
+    (f as (...a: unknown[]) => void).call(mesh, null, null, camera, null, mesh.geometry, null);
+  const main: Pass = (m, when) => call(when === 'before' ? m.onBeforeRender : m.onAfterRender, m, eye);
+  const inFloor: Pass = (m, when) => call(when === 'before' ? m.onBeforeRender : m.onAfterRender, m, mirror);
+  const shadow: Pass = (m, when) => call(when === 'before' ? m.onBeforeShadow : m.onAfterShadow, m, eye);
+
+  /** the box round the corners the triangles use, and how many triangles there are */
+  const drawn = (g: THREE.BufferGeometry) => {
+    const p = g.attributes.position as THREE.BufferAttribute;
+    const box = new THREE.Box3();
+    for (const i of g.index!.array) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(p, i));
+    return { box, tris: tris(g) };
+  };
+
+  it('a shadow and the image in the floor take a coarser body of the same size, and it is whole again after each', () => {
+    const { mesh } = buildRig(1.95, kit);
+    const whole = mesh.geometry.index;
+    const full = drawn(mesh.geometry);
+    for (const pass of [shadow, inFloor]) {
+      pass(mesh, 'before');
+      const coarse = drawn(mesh.geometry);
+      expect(coarse.tris).toBeLessThan(full.tris * 0.45);
+      expect(coarse.box.min.distanceTo(full.box.min)).toBeLessThan(0.04);
+      expect(coarse.box.max.distanceTo(full.box.max)).toBeLessThan(0.04);
+      pass(mesh, 'after');
+      expect(mesh.geometry.index).toBe(whole);
+    }
+    main(mesh, 'before');
+    expect(mesh.geometry.index).toBe(whole);
+  });
+
+  it('a body already as coarse as its shadow has no second one', () => {
+    const { mesh } = buildRig(1.95, kit, pictureOf(GRAPHICS_PRESETS.veryLow));
+    const whole = mesh.geometry.index;
+    shadow(mesh, 'before');
+    expect(mesh.geometry.index).toBe(whole);
+  });
+
+  it('the bones go to the GPU once for each pose, not once for each pass', () => {
+    const { mesh, root, bones } = buildRig(1.95, kit);
+    mesh.skeleton.computeBoneTexture();
+    const sent = () => mesh.skeleton.boneTexture!.version;
+    root.updateMatrixWorld();
+    const before = sent();
+    for (let pass = 0; pass < 3; pass++) mesh.skeleton.update();
+    expect(sent()).toBe(before + 1);
+    bones.upperArmR.rotation.x = 1;
+    root.updateMatrixWorld();
+    const was = [...mesh.skeleton.boneMatrices!];
+    mesh.skeleton.update();
+    expect(sent()).toBe(before + 2);
+    expect([...mesh.skeleton.boneMatrices!]).not.toEqual(was);
+  });
+
+  it('where everything stands is worked out once for a picture, before its first pass', () => {
+    const scene = new THREE.Scene();
+    const ball = new THREE.Object3D();
+    scene.add(ball);
+    let times = 0;
+    const own = ball.updateMatrixWorld.bind(ball);
+    ball.updateMatrixWorld = (force) => {
+      times++;
+      own(force);
+    };
+    const seen: number[] = [];
+    const pass = (s: THREE.Object3D) => {
+      if (s !== scene) return;
+      if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+      seen.push(ball.matrixWorld.elements[12]);
+    };
+    const renderer = { autoClear: true, setRenderTarget: () => {}, render: pass } as unknown as THREE.WebGLRenderer;
+    const post = new Post(renderer, scene, eye);
+    post.glow = false;
+    post.preRender = () => pass(scene);
+    ball.position.x = 3;
+    post.render();
+    expect([seen, times]).toEqual([[3, 3], 1]);
+    // (whoever draws the scene next, without this, gets it worked out as ever)
+    expect(scene.matrixWorldAutoUpdate).toBe(true);
+  });
+
+  it('the chairs come in blocks along each side of the stands, every chair in one of them', () => {
+    const chairs = [0, Math.PI, Math.PI / 2, -Math.PI / 2].flatMap((rot) =>
+      Array.from({ length: 60 }, (_, i) => {
+        const along = (i - 30) * 0.55;
+        const side = Math.abs(Math.sin(rot)) > 0.5;
+        return { rot, x: side ? 12 * Math.sign(rot) : along, z: side ? along : rot ? -15 : 15 };
+      }),
+    );
+    const blocks = inBlocks(chairs, 8);
+    expect(blocks.flat()).toHaveLength(chairs.length);
+    expect(new Set(blocks.flat())).toEqual(new Set(chairs));
+    expect(blocks.length).toBeGreaterThan(12);
+    for (const b of blocks) {
+      const size = new THREE.Box3().setFromPoints(b.map((c) => new THREE.Vector3(c.x, 0, c.z))).getSize(new THREE.Vector3());
+      expect(size.length()).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it('the level floor is lit as this version of three lights it', () => {
+    // `src/world/levelFloor.ts` writes three's own sums out in fewer steps. On another version of three, compare them with
+    // three's (`lights_physical_pars_fragment`, `lights_fragment_*`), look at a floor beside three's own, then move this on.
+    expect(THREE.REVISION).toBe('187');
   });
 });
 

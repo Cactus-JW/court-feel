@@ -124,7 +124,8 @@ Ask these in order and stop at the first yes.
   without saying what holds it, and what still needs a person is the map's
   `manual` lines, counted and not remembered. What it cannot tell: whether a
   check that is named holds the thing as well as the entry says.
-- **CI on every pull request.**
+- **CI on every pull request** (the end-to-end run, the repeat check and the trace
+  comparison once it is marked ready: a draft gets the rest).
 
 ### 3. Verification
 
@@ -247,6 +248,11 @@ Ask these in order and stop at the first yes.
   `#private` field is not in the snapshot and raises nothing (below), and a
   weak one only the app reaches, through the drawn bodies, fails in the
   browser, not in Node.
+  A snapshot goes on from the last one, and all through a Mini Rally each is
+  held to be exactly what one taken afresh would be, the drawn bodies too
+  (`tests/flashbackView.test.ts`). It does not go into a
+  frozen object (the pose tables of `src/character/`, which are made whole):
+  that nobody writes to what is inside one rests on review.
 - **Property tests** (`tests/properties.test.ts`). A fact that must hold for
   every input, tried on hundreds of seeded ones. They are for the bugs nobody
   wrote a case for. The inputs are seeded, so the tests are as repeatable as any

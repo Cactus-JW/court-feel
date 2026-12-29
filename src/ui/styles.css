@@ -1042,7 +1042,7 @@ body.touchmode .route-strip.panel-open { display: none !important; }
 /* from the left edge to the thumb buttons (their cluster is 240 px wide; a libero's big PASS reaches 203 px in), from under
    the bar to near the bottom, so the court sketch and the whole list fit beside each other. Between the stick and the
    buttons it was 307 px wide on a 667 px phone and cut the list off. It covers the stick's home while it is open: a
-   finger on it scrolls it or taps a route (the touch controls hand it over, `TouchSheet`), and ROUTES closes it */
+   finger on it scrolls it or taps a route (the touch controls hand it over, `TouchSheet`), and a touch anywhere off it closes it */
 body.touchmode .route-panel { left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(52px + env(safe-area-inset-top, 0px));
   width: min(600px, calc(100vw - 222px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   max-height: calc(100% - 64px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); background: rgb(8,10,16);

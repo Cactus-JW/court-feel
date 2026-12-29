@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CAMERA, PLAYER, POSITIONS, SIM, TOUCH } from '../src/config';
 import { CameraRig } from '../src/camera/cameraRig';
 import type { Stick } from '../src/core/input';
@@ -7,7 +7,15 @@ import { Athlete } from '../src/game/athlete';
 import { readIntent } from '../src/game/intent';
 import { UserController } from '../src/game/userController';
 import { Hud } from '../src/ui/hud';
-import { BLOCK_SLIDE_KEYS, SheetFingers, SkipFingers, WheelFingers, type WheelHost } from '../src/ui/touchControls';
+import {
+  BLOCK_SLIDE_KEYS,
+  SheetFingers,
+  SkipFingers,
+  TouchControls,
+  WheelFingers,
+  type TouchHost,
+  type WheelHost,
+} from '../src/ui/touchControls';
 
 const DT = 1 / SIM.hz;
 
@@ -516,7 +524,8 @@ describe('touch: pointing at a play on the wheel', () => {
 function sheet() {
   const s = {
     top: 0,
-    at: (x: number, y: number) => x >= 100 && x <= 400 && y >= 60 && y <= 300,
+    open: true,
+    at: (x: number, y: number) => s.open && x >= 100 && x <= 400 && y >= 60 && y <= 300,
     scrollBy(dy: number) {
       s.top = Math.max(0, s.top + dy);
     },
@@ -560,6 +569,175 @@ describe('touch: the route panel under the touch layer', () => {
     f.down(2, 250, 150);
     expect(f.up(2, 250, 150, true)).toBe(-1);
     expect(new SheetFingers(() => null).down(3, 250, 150)).toBe(false);
+  });
+});
+
+/** what the touch controls use of a page's element: a box on the screen, its classes and its children */
+class FakeElement {
+  className = '';
+  innerHTML = '';
+  textContent = '';
+  offsetParent = {};
+  clientWidth = W;
+  readonly dataset: Record<string, string> = {};
+  readonly style = { display: '', setProperty: () => {}, getPropertyValue: () => '' };
+  readonly classList = { toggle: () => {}, remove: () => {}, contains: (c: string) => this.className.split(' ').includes(c) };
+  private readonly children: FakeElement[] = [];
+  private readonly listeners = new Map<string, (e: unknown) => void>();
+  appendChild(e: FakeElement): void {
+    this.children.push(e);
+  }
+  querySelector(sel: string): FakeElement | null {
+    return this.children.find((c) => c.classList.contains(sel.slice(1))) ?? null;
+  }
+  addEventListener(type: string, f: (e: unknown) => void): void {
+    this.listeners.set(type, f);
+  }
+  fire(type: string, pointerId: number, x: number, y: number): void {
+    this.listeners.get(type)!({ type, pointerId, clientX: x, clientY: y, preventDefault: () => {} });
+  }
+  setPointerCapture(): void {}
+  getBoundingClientRect() {
+    const b = SCREEN[this.dataset.btn] ?? { x: 0, y: 0, r: 0 };
+    return { left: b.x - b.r, right: b.x + b.r, top: b.y - b.r, bottom: b.y + b.r, width: 2 * b.r, height: 2 * b.r };
+  }
+}
+
+/** the buttons where they are on the phone above, and three chips of the top bar */
+const SCREEN: Record<string, { x: number; y: number; r: number }> = {
+  ...BUTTONS,
+  d2: { x: 80, y: 18, r: 14 },
+  play: { x: 220, y: 18, r: 14 },
+  replay: { x: 600, y: 18, r: 14 },
+};
+
+describe('touch: a tap off the open route panel closes it', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** the real controls in the Spike Drill, and the game's part of it: C opens and closes the panel (`playWheelFrame`) */
+  function panelRig() {
+    vi.stubGlobal('document', { createElement: () => new FakeElement(), body: new FakeElement() });
+    vi.stubGlobal('window', { addEventListener: () => {}, innerWidth: W });
+    const input = new FakeInput();
+    const panel = sheet();
+    const fx = { replaying: false, audio: { unlock: () => {} }, endReplay: () => {}, pointAvailable: () => false };
+    const host = {
+      input,
+      fx,
+      events: { on: () => {} },
+      hud: { scoreShort: '', callView: null },
+      tutorial: { active: false, teaching: false, serving: false, quiet: () => false, asksJump: () => false, stuck: () => false },
+      settings: { sensitivity: 1, touchSensitivity: 1 },
+      me: { state: 'ground', action: null, blockShape: null },
+      contact: { wantsSet: () => false },
+      mode: null,
+      modeId: 'spike',
+      position: 'OH',
+      replayAvailable: () => true,
+      rewinding: false,
+      routeView: () => null,
+      wheelAt: () => false,
+    };
+    const controls = new TouchControls(new FakeElement() as unknown as HTMLElement, host as unknown as TouchHost, { pause: () => {} });
+    controls.sheet = panel;
+    controls.setEnabled(true);
+    const frame = () => {
+      if (input.consumePress('KeyC')) panel.open = !panel.open;
+      controls.update();
+    };
+    frame();
+    const root = controls.root as unknown as FakeElement;
+    const down = (id: number, x: number, y: number) => {
+      root.fire('pointerdown', id, x, y);
+      frame();
+    };
+    const up = (id: number, x: number, y: number) => {
+      root.fire('pointerup', id, x, y);
+      frame();
+    };
+    const move = (id: number, x: number, y: number) => root.fire('pointermove', id, x, y);
+    return { input, panel, fx, down, move, up };
+  }
+
+  it('a finger on the stick closes it and starts the run', () => {
+    const r = panelRig();
+    r.down(1, 60, 330);
+    expect(r.panel.open).toBe(false);
+    r.move(1, 60, 330 - TOUCH.stickRadius * 2);
+    expect(r.input.stick.sprint).toBe(true);
+    r.up(1, 60, 200);
+    expect(r.panel.open).toBe(false);
+  });
+
+  it('JUMP, HIT and another chip close it and do their own job', () => {
+    for (const [button, key] of [
+      ['jump', 'Space'],
+      ['hit', 'Mouse0'],
+      ['d2', 'Digit2'],
+    ]) {
+      const r = panelRig();
+      const { x, y } = SCREEN[button];
+      r.down(1, x, y);
+      expect(r.panel.open, button).toBe(false);
+      expect(r.input.isDown(key), button).toBe(true);
+      r.up(1, x, y);
+      expect(r.input.isDown(key), button).toBe(false);
+      expect(r.panel.open, button).toBe(false);
+    }
+  });
+
+  it('a drag on the empty court closes it and aims', () => {
+    const r = panelRig();
+    r.down(1, 560, 140);
+    expect(r.panel.open).toBe(false);
+    r.move(1, 600, 140);
+    expect(r.input.mouseDX).toBeGreaterThan(0);
+  });
+
+  it('ROUTES closes it in one tap and opens it in the next, and a tap off a closed panel opens nothing', () => {
+    const r = panelRig();
+    const { x, y } = SCREEN.play;
+    r.down(1, x, y);
+    r.up(1, x, y);
+    expect(r.panel.open).toBe(false);
+    // its own press of C and no second one (two in different frames would open it again)
+    expect(r.input.log).toEqual(['+KeyC', '-KeyC']);
+    r.down(2, 560, 140);
+    r.up(2, 560, 140);
+    expect(r.panel.open).toBe(false);
+    r.down(3, x, y);
+    r.up(3, x, y);
+    expect(r.panel.open).toBe(true);
+  });
+
+  it('a second thumb closes it while the first is still on ROUTES', () => {
+    const r = panelRig();
+    r.panel.open = false;
+    r.down(1, SCREEN.play.x, SCREEN.play.y);
+    expect(r.panel.open).toBe(true);
+    r.down(2, SCREEN.jump.x, SCREEN.jump.y);
+    expect(r.panel.open).toBe(false);
+    r.up(1, SCREEN.play.x, SCREEN.play.y);
+    expect(r.panel.open).toBe(false);
+  });
+
+  it('a tap or a scroll on the panel leaves it open', () => {
+    const r = panelRig();
+    r.down(1, 250, 150);
+    r.up(1, 250, 150);
+    expect(r.input.log).toEqual(['+Digit2', '-Digit2']);
+    r.down(2, 250, 280);
+    r.move(2, 250, 220);
+    r.up(2, 250, 220);
+    expect(r.panel.top).toBe(60);
+    expect(r.panel.open).toBe(true);
+  });
+
+  it('CAM in a replay changes the view and no more: any other key would end the replay', () => {
+    const r = panelRig();
+    r.fx.replaying = true;
+    r.down(1, SCREEN.replay.x, SCREEN.replay.y);
+    expect(r.input.log).toEqual(['+KeyR']);
   });
 });
 

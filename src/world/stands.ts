@@ -248,7 +248,7 @@ export function buildBowl(group: THREE.Group, O: BowlOptions = HALL_BOWL): Bowl 
     back.translate(0, 0.6, -0.21);
     const geo = mergeGeometries([pan, back]);
     const chairs = seats.filter((s) => !s.bare);
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), chairs.length);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
@@ -256,15 +256,21 @@ export function buildBowl(group: THREE.Group, O: BowlOptions = HALL_BOWL): Bowl 
     const p = new THREE.Vector3();
     const c = new THREE.Color();
     const tint = new THREE.Color(O.seatColor);
-    chairs.forEach((s, i) => {
-      // seats face the court: the back is behind the sitter
-      q.setFromAxisAngle(up, s.rot);
-      m.compose(p.set(s.x, s.y, s.z), q, one);
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, c.copy(tint).multiplyScalar(0.85 + 0.3 * rng.next()));
-    });
-    mesh.frustumCulled = false;
-    mesh.userData.noMirror = true;
+    const shaded = chairs.map((s) => ({ ...s, shade: 0.85 + 0.3 * rng.next() }));
+    const mesh = new THREE.Group();
+    for (const block of inBlocks(shaded, B.seatBlock)) {
+      const seat = new THREE.InstancedMesh(geo, mat, block.length);
+      block.forEach((s, i) => {
+        // seats face the court: the back is behind the sitter
+        q.setFromAxisAngle(up, s.rot);
+        m.compose(p.set(s.x, s.y, s.z), q, one);
+        seat.setMatrixAt(i, m);
+        seat.setColorAt(i, c.copy(tint).multiplyScalar(s.shade));
+      });
+      seat.computeBoundingSphere();
+      seat.userData.noMirror = true;
+      mesh.add(seat);
+    }
     group.add(part(mesh, O.empty < B.hidesSeats ? 'seats' : 'openSeats'));
   }
 
@@ -410,6 +416,22 @@ export function buildBowl(group: THREE.Group, O: BowlOptions = HALL_BOWL): Bowl 
   }
 
   return { crowd, halfX, halfZ, height, dU, yU };
+}
+
+/**
+ * The chairs in blocks at most `length` m long along each side of the stands. Each block is drawn by itself, so those
+ * out of the picture are not drawn: about a third are in it.
+ */
+export function inBlocks<T extends Pick<Seat, 'x' | 'z' | 'rot'>>(chairs: readonly T[], length: number): T[][] {
+  const blocks = new Map<string, T[]>();
+  for (const s of chairs) {
+    const along = Math.abs(Math.sin(s.rot)) > 0.5 ? s.z : s.x;
+    const key = `${s.rot.toFixed(2)}|${Math.floor(along / length)}`;
+    const block = blocks.get(key);
+    if (block) block.push(s);
+    else blocks.set(key, [s]);
+  }
+  return [...blocks.values()];
 }
 
 const cable = (x: number, z: number, y0: number, y1: number) =>

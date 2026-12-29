@@ -118,13 +118,59 @@ class BodyShapes {
 
   at(fine: number): THREE.BufferGeometry {
     let g = this.made.get(fine);
-    if (!g) this.made.set(fine, (g = this.sculpt(fine)));
+    if (!g) {
+      g = this.sculpt(fine);
+      if (fine > CHARACTER.unseenDetail) addCoarse(g, this.sculpt(CHARACTER.unseenDetail));
+      this.made.set(fine, g);
+    }
     return g;
   }
 
   dispose(): void {
     for (const g of this.made.values()) g.dispose();
   }
+}
+
+/**
+ * Put the corners of `coarse` behind those of `g`, and keep its triangles beside it: a pass that takes them
+ * (`coarsen`) changes which triangles are drawn and nothing else. Between passes `g` is always the whole body.
+ */
+function addCoarse(g: THREE.BufferGeometry, coarse: THREE.BufferGeometry): void {
+  const first = g.attributes.position.count;
+  const corners = first + coarse.attributes.position.count;
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+    const both = new (a.array.constructor as new (n: number) => Float32Array)(corners * a.itemSize);
+    both.set(a.array);
+    both.set(coarse.attributes[name].array, a.array.length);
+    g.setAttribute(name, new THREE.BufferAttribute(both, a.itemSize, a.normalized));
+  }
+  const at = Array.from(coarse.index!.array, (i) => i + first);
+  const index = corners > 0xffff ? new Uint32Array(at) : new Uint16Array(at);
+  g.userData.triangles = { whole: g.index!, coarse: new THREE.BufferAttribute(index, 1) } satisfies Triangles;
+}
+
+type Triangles = { whole: THREE.BufferAttribute; coarse: THREE.BufferAttribute };
+
+/** what is drawn of `mesh` until this is asked again: its coarse triangles, or all of them */
+function coarsen(mesh: THREE.Mesh, on: boolean): void {
+  const t = mesh.geometry.userData.triangles as Triangles | undefined;
+  if (t) mesh.geometry.index = on ? t.coarse : t.whole;
+}
+
+/** `mesh`'s bones go to the GPU once for each time they were posed (three sends them again for every pass of a picture) */
+function sendOnce(mesh: THREE.SkinnedMesh): void {
+  const { skeleton } = mesh;
+  let posed = true;
+  const pose = mesh.updateMatrixWorld.bind(mesh);
+  mesh.updateMatrixWorld = (force) => {
+    posed = true;
+    pose(force);
+  };
+  const send = skeleton.update.bind(skeleton);
+  skeleton.update = () => {
+    if (posed) send();
+    posed = false;
+  };
 }
 
 /** a body `H` m tall in its kit, drawn as the graphics level `look` does */
@@ -178,13 +224,21 @@ export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS
   mesh.add(hips);
   hips.updateMatrixWorld(true);
   mesh.bind(skeleton);
+  sendOnce(mesh);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
   // (not drawn where the camera does not see it: round the hips, wherever they are, no pose reaches further)
   mesh.boundingSphere = new THREE.Sphere(hips.position, CHARACTER.reach * H);
   // (but every body is in its first picture, so that none is made ready to draw in the middle of a rally)
   mesh.frustumCulled = false;
-  mesh.onAfterRender = () => (mesh.userData.drawn = true);
+  // (its shadow is soft, and its image in the floor small and blurred: neither shows the whole body's triangles)
+  mesh.onBeforeShadow = () => coarsen(mesh, true);
+  mesh.onAfterShadow = () => coarsen(mesh, false);
+  mesh.onBeforeRender = (_r, _s, camera) => coarsen(mesh, !!camera.userData.coarseBodies);
+  mesh.onAfterRender = () => {
+    coarsen(mesh, false);
+    mesh.userData.drawn = true;
+  };
   const root = new THREE.Group();
   root.add(mesh);
 

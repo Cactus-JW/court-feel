@@ -207,6 +207,8 @@ export class WheelFingers {
  * takes every touch, so its own scrolling never sees a finger: the controls scroll it and tap it.
  */
 export interface TouchSheet {
+  /** is the panel open? */
+  readonly open: boolean;
   /** is (x, y) on the open panel? */
   at(x: number, y: number): boolean;
   /** scroll the panel by `dy` px (positive: further down the list) */
@@ -230,6 +232,16 @@ export class SheetFingers {
     if (!this.sheet()?.at(x, y)) return false;
     this.fingers.set(id, { y, x0: x, y0: y, dragging: false });
     return true;
+  }
+
+  /**
+   * Does a finger that came down at (x, y), on `button` if any, close the open panel? Anywhere off it
+   * does, as with any pop-up, and so does a button at its edge. ROUTES does not: its own press is
+   * the C that closes it.
+   */
+  closes(x: number, y: number, button: PadButton | null): boolean {
+    const s = this.sheet();
+    return !!s?.open && button !== 'play' && (button !== null || !s.at(x, y));
   }
 
   /** a finger moved: true when it is the panel's */
@@ -562,6 +574,15 @@ export class TouchControls {
     if (at !== 'replay' && this.skipFingers.down(e.pointerId)) return;
     if (this.rewindFingers.down(e.pointerId, e.clientX, e.clientY)) return;
     const onButton = !!at;
+    // a touch off the open route panel closes it (C, as ROUTES does) and goes on to do its own job. Turned down:
+    // spending the touch on the closing, as a pop-up in an app does. The rally does not stop for the panel, so a
+    // JUMP that only closed it would be a missed ball. (In a replay C is a key like any other, and would end it.)
+    if (!this.g.fx.replaying && this.sheetFingers.closes(e.clientX, e.clientY, at)) {
+      // (let go first: the other thumb may still be on ROUTES)
+      this.g.input.up('KeyC');
+      this.g.input.down('KeyC');
+      this.g.input.up('KeyC');
+    }
     // the open route panel is under this layer too: a finger on it scrolls it or calls the route it taps. Not in the
     // air or loading a jump: then the whole right half is HIT, panel or not
     const air = this.g.me.state === 'air' || this.g.me.state === 'load';
