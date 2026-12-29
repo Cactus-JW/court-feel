@@ -21,6 +21,9 @@
     "levels": "vitest run tests/levelCard.test.ts --mode card",
     "trace": "node scripts/trace.mjs self",
     "trace:compare": "node scripts/trace.mjs compare",
+    "cloudflare:dev": "npx --yes wrangler@4.177.0 deploy --env=\"\"",
+    "cloudflare:preview": "npx --yes wrangler@4.177.0 preview",
+    "cloudflare:public": "npx --yes wrangler@4.177.0 deploy --env public",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test"
   },
   "license": "MIT",
