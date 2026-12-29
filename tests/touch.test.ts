@@ -5,6 +5,7 @@ import type { Stick } from '../src/core/input';
 import { TouchPad, type PadButton, type PadInput } from '../src/core/touchPad';
 import { Athlete } from '../src/game/athlete';
 import { readIntent } from '../src/game/intent';
+import { SET_PLAYS } from '../src/game/plays';
 import { UserController } from '../src/game/userController';
 import { Hud } from '../src/ui/hud';
 import {
@@ -635,7 +636,8 @@ describe('touch: a tap off the open route panel closes it', () => {
       position: 'OH',
       replayAvailable: () => true,
       rewinding: false,
-      routeView: () => null,
+      // (a hitter in the drill always has routes: the chips are made from them)
+      routeView: () => ({ position: 'OH', plays: SET_PLAYS.OH, on: 0, play: null, high: false }),
       wheelAt: () => false,
     };
     const controls = new TouchControls(new FakeElement() as unknown as HTMLElement, host as unknown as TouchHost, { pause: () => {} });
