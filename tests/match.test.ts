@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, CONTACT, COURT, MATCH, PLAYER, SERVE, type LevelId, type PositionId, type Settings } from '../src/config';
+import { AI, CONTACT, COURT, MATCH, PLAYER, SERVE, SIM, type LevelId, type PositionId, type Settings } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
+import { planFor } from '../src/game/approachAssist';
 import type { CallSheetView } from '../src/game/callRuns';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
-import { COVER_PLAY, D_PLAY, LANES, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { attackHeight, COVER_PLAY, D_PLAY, LANES, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { outOfOrder, type CourtPos, type Slot } from '../src/game/rotation';
 import type { SetPick } from '../src/game/setterCalls';
 import type { SetterRead } from '../src/ai/team';
@@ -485,7 +486,7 @@ describe('the match: what the hint line tells a back-row player', () => {
 describe('the match: your run (the approach assist and the run-up guide) goes by your place in the rotation', () => {
   type Game = ReturnType<typeof start>;
   /** a rally is on and a ball has just left `from` for `to`, played by `by` (not you) */
-  const ball = (g: Game, by: Athlete, kind: 'pass' | 'spike', from: number[], to: number[], apex: number) => {
+  const ball = (g: Game, by: Athlete, kind: 'pass' | 'set' | 'spike', from: number[], to: number[], apex: number) => {
     g.inside.phase = 'live';
     g.host.ballLive = true;
     const v = { x: 0, y: 0, z: 0 };
@@ -550,6 +551,42 @@ describe('the match: your run (the approach assist and the run-up guide) goes by
     expect(g.match.userAttack()).toBeNull();
     ourPass(g);
     expect(g.match.userAttack()).toMatchObject({ kind: 'start', x: D_PLAY.lane.sx, z: D_PLAY.lane.sz });
+  });
+
+  it('the run to a back-row set leaves the floor behind the 3 m line, clear of it: the pipe and the D (FIVB 13.3.3)', () => {
+    for (const [pos, points, play] of [
+      ['OH', [-1, 1, -1], SETTER_PLAYS.PIPE[0]],
+      ['OPP', [-1, 1, -1, 1, -1, 1, -1], D_PLAY],
+    ] as const) {
+      const g = start(pos, { serve: 1 });
+      for (const p of points) g.point(p);
+      const { home } = g.match;
+      const me = g.host.me;
+      expect(home.frontRow()).not.toContain(me);
+      // our setter has just set it to you, waiting where your run starts
+      const { lane } = play;
+      me.place(lane.sx, lane.sz, 0);
+      const y = attackHeight(me);
+      ball(g, home.players.get('S')!, 'set', [SETTER_SPOT.x, 2.4, SETTER_SPOT.z], [lane.x, y, lane.z], y + lane.apexAbove);
+      home.touches = 2;
+      home.setFor = me;
+      home.setForTouch = g.sim.ball.lastTouch;
+      const target = g.match.userAttack()!;
+      expect(target.kind, pos).toBe('ball');
+      if (target.kind !== 'ball') return;
+      // the run the assist and the guide are planned from, made by a player who follows it to the step
+      const plan = planFor(me, target, g.sim.simTime, () => g.sim.ball.ensurePrediction(g.sim.env), false)!;
+      const dt = 1 / SIM.hz;
+      for (let t = g.sim.simTime; me.state !== 'air' && t < plan.tc; t += dt) {
+        const running = t >= plan.tStart && t < plan.tPress;
+        me.cmd = { moveX: running ? plan.dir.x : 0, moveZ: running ? plan.dir.z : 0, sprint: running, faceYaw: 0 };
+        if (t >= plan.tPress && me.state === 'ground') me.jumpPress();
+        if (t >= plan.tPress + plan.hold && me.state === 'load') me.jumpRelease();
+        me.step(dt, t + dt);
+      }
+      expect(me.state, pos).toBe('air');
+      expect(me.takeoffPos.z, pos).toBeGreaterThan(COURT.attackLine + 0.2);
+    }
   });
 
   it("blocked and covered as the back-row opposite, your next ball is still the D: the high ball of the cover is the front-row pin hitter's", () => {

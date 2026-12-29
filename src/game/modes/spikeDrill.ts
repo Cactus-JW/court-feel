@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AI, COACH_TOSS, COURT, RUN_RINGS, SPIKE_DRILL, type PositionId } from '../../config';
+import { COACH_TOSS, COURT, RUN_RINGS, SPIKE_DRILL, type PositionId } from '../../config';
 import { R } from '../../physics/ball';
 import { solveApex } from '../../physics/solve';
 import { SetterBrain } from '../../ai/setter';
@@ -28,7 +28,7 @@ import { planApproach, planQuick, planToPoint, type ApproachPlan } from '../appr
 import { BlockerBrain } from '../../ai/blocker';
 import { blockShadowOnCourt, HANDS_WIDTH, type HandSpan } from '../blockShadow';
 import type { RouteView } from '../routes';
-import { fromFrontZone, whollyAbove } from '../backRowAttack';
+import { backRowTakeoff, fromFrontZone, whollyAbove } from '../backRowAttack';
 import { PLACES } from '../rotation';
 import { acrossRow, spikePlace, spikePlaceFor, type SpikePlace } from '../spikePlaces';
 
@@ -134,6 +134,10 @@ export class SpikeDrill extends Mode {
   /** this ball (before the toss: the next) is a back-row attack */
   private get back(): boolean {
     return this.rep ? this.rep.back : !!this.place?.back;
+  }
+  /** this ball's run leaves the floor at least this far off the net (undefined: a front-row run) */
+  get takeoffBehind(): number | undefined {
+    return this.back ? backRowTakeoff() : undefined;
   }
   /** you took off in the front zone and hit it above the net, from the back row: the rep is a fault */
   private foul = false;
@@ -520,7 +524,7 @@ export class SpikeDrill extends Mode {
     const spot = quick ? quickSpot(SETTER_TARGET.x, 1, play!.inFront) : lane;
     // a back-row run leaves the floor as far behind the line as an AI's (`AI.backRow`): the D's ball,
     // 2 m off the net, would otherwise be met off a take-off 7 cm behind it
-    const behind = this.back ? COURT.attackLine + AI.backRow.clear : undefined;
+    const behind = this.takeoffBehind;
     this.line.spot.x = spot.x - off.x;
     this.line.spot.z = spot.z - off.z;
     this.line.start.x = lane.sx;
