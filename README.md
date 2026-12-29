@@ -717,11 +717,13 @@ screen show them. Only your player uses them; AI players keep the defaults.
    swings, the defence split-steps: a small hop, landing on the contact.
 
    **The defence reads the set.** Perimeter defence: as their set flies, the line
-   digger goes to the line, the cross digger (the libero, at left back) cross court
-   outside your block, the back-row outside deep at the end line beside a closed
-   block (and up onto the seam when one opens), and the front-row player who isn't
-   blocking pulls off the net for tips (on the pipe nobody does: all three block it and
-   the back row steps in and forward). Nobody chases a hit
+   digger goes to the line, the cross digger (the libero, at left back) cross
+   court outside your block (further out against a back-row ball from the pin,
+   the D, which comes from deeper so the block hides less), the back-row
+   outside deep at the end line beside a closed block (and up onto the seam
+   when one opens), and the front-row player who isn't blocking pulls off the
+   net for tips (on the pipe nobody does: all three block it and the back row
+   steps in and forward). Nobody chases a hit
    before a reaction time after it, so a well-placed shot beats them. On an easy ball
    (their free ball, or your soft block that the passer gets to in time) the setter
    runs to the net and the front row leaves it before the pass is even made (and once

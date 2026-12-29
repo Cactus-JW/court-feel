@@ -68,7 +68,11 @@ export function readSpots(ai: AiTuning, a: Attack): ReadSpots {
   // where a straight ball from the hitter past `xNet` (at the net) is, `depth` m into our court
   const along = (xNet: number, depth: number) => a.x + (xNet - a.x) * ((a.off + depth) / Math.max(0.3, a.off));
   const line: Spot = { x: r * (W - D.lineIn), z: D.digDepth };
-  const crossX = clamp(along(insideHand, D.digDepth) - r * D.crossOutside, -(W - D.sideIn), W - D.sideIn);
+  const shadow = along(insideHand, D.digDepth);
+  // a ball from the back row comes from further off the net, so the block's shadow is narrower and
+  // leaves court between it and the far sideline: the cross digger moves out into that (`crossOpen`)
+  const open = a.off > D.backOff ? Math.max(0, W + r * shadow) * D.crossOpen : 0;
+  const crossX = clamp(shadow - r * Math.max(D.crossOutside, open), -(W - D.sideIn), W - D.sideIn);
   const cross: Spot = { x: crossX, z: D.digDepth };
   // the middle back plays deep, at the end line: on the seam if the block leaves one (shallower, at
   // middleBackSeam), else beside the block's inside edge, towards the cross (a closed block's shadow
