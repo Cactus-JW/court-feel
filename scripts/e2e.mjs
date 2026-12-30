@@ -8,6 +8,7 @@
 //   - with nobody playing for the player: the feet step onto a set and the body goes up for it (and neither at
 //     their settings' 0 and off), and a player who is not back on their spot in time is put there with a dip
 //   - bad quick-start links and corrupted saved settings still load and play; menus are keyboard-usable;
+//     a page whose game file is missing loads again by itself;
 //     a crash leaves the crash screen in control of the keyboard and mouse
 //   - GPU resources (geometries, textures, shader programs) do not grow over a soak
 // Frame time, draw calls and heap are reported, not asserted (software rendering here).
@@ -1292,6 +1293,27 @@ phase('probes');
     // a page that never came up may never answer either: close it without asking it anything
     if (up) await closeIdle(ctx, p);
     else await ctx.close();
+  }
+  // the game's file is missing for one load, as while an update reaches the host's servers: the page loads again by itself
+  {
+    const { ctx, p } = await newHeldPage({ viewport: { width: 1280, height: 720 } });
+    let missed = 0;
+    await p.route('**/src/main.ts*', (route) => (missed++ ? route.continue() : route.fulfill({ status: 404 })));
+    try {
+      await comeUp(p, '', () => window.__court && window.__menu);
+      const st = await p.evaluate(() => ({ note: !!document.querySelector('#load-again'), kept: sessionStorage.length }));
+      check(missed === 2 && !st.note && st.kept === 0, 'a missing game file: the page loads again by itself and the game comes up', {
+        missed,
+        st,
+      });
+      await closeIdle(ctx, p);
+    } catch (e) {
+      check(false, 'a missing game file: the page loads again by itself and the game comes up', {
+        missed,
+        error: String(e).split('\n')[0],
+      });
+      await ctx.close();
+    }
   }
   // a crash in play: the crash screen keeps the keyboard and mouse (no pause menu or pointer lock behind it)
   r = await probe('crash screen', '?mode=spike&pos=OH');
