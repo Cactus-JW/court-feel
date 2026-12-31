@@ -1,6 +1,6 @@
 // The site on Cloudflare (Workers static assets): the files of `vite build` and no server code.
-// It is tried out beside Vercel first. Vercel serves both domains until a later pull request adds
-// `domains` here, so nothing in this file can move the live sites.
+// The dev site is served from here. The public site is still served by Vercel, until a later pull
+// request gives it its domain here too.
 //
 // A Worker has one live branch, so there are two, each built by Cloudflare's own Git integration
 // (Workers Builds, which spends none of GitHub's CI minutes):
@@ -16,6 +16,10 @@
 // not a dependency. That is why the config is a plain function: the `defineConfig` helper of the
 // docs only adds types, and it is imported from the package.
 //
+// A deploy puts the domain on the Worker, and with nobody to ask it replaces the DNS record that is
+// there, which pointed to Vercel. To go back to Vercel, take `domains` out here, remove the domain from
+// the Worker in Cloudflare's dashboard, and put back the CNAME record that Vercel's dashboard asks for.
+//
 // Turned down: deploying from GitHub Actions. It spends CI minutes and keeps a Cloudflare token in
 // GitHub.
 export default ({ mode }: { mode?: string }) => ({
@@ -23,6 +27,7 @@ export default ({ mode }: { mode?: string }) => ({
     // the default is the dev site, so a command that forgets `--mode public` never reaches the public one
     name: mode === 'public' ? 'court-feel' : 'court-feel-dev',
     compatibilityDate: '2026-12-17',
+    domains: mode === 'public' ? [] : ['court-feel-dev.jackzxq.dev'],
     // a workers.dev address for the site, and for its previews
     workersDev: true,
   },
