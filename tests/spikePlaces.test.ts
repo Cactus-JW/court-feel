@@ -352,6 +352,23 @@ describe('the Spike Drill from the back row', () => {
     expect(banners(g)).toEqual([]);
   });
 
+  it('sets on top of the net are for the front row: from the back row T says so, and the pipe and the D stay where they are', () => {
+    for (const pos of ['OH', 'OPP'] as const) {
+      const lane = (g: ReturnType<typeof drill>) => (g.mode as unknown as { lane: { z: number } }).lane.z;
+      const own = lane(drill(pos, 6));
+      // asked for in the back row, and carried there from the front row with G
+      const asked = drill(pos, 6, ['KeyT']);
+      expect(asked.mode.tight).toBe(false);
+      expect(asked.said.at(-1)).toMatch(/front row only/i);
+      const carried = drill(pos, undefined, ['KeyT']);
+      expect(lane(carried)).toBe(SPIKE_DRILL.tight);
+      carried.press('KeyG');
+      expect(lane(carried)).toBe(own);
+      carried.press('KeyG');
+      expect(lane(carried)).toBe(SPIKE_DRILL.tight);
+    }
+  });
+
   it('G does nothing for a middle or a setter, and says why', () => {
     for (const pos of ['MB', 'S'] as const) {
       const g = drill(pos);
