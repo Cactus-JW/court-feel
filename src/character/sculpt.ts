@@ -3,8 +3,10 @@ import { clamp01, lerp, smoothstep } from '../core/mathx';
 import { FINGER_END, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_END, THUMB_JOINT, THUMB_RADII, thumbPath } from './hand';
 import { FACE, faceUV, numberUV } from './kitTexture';
 import { MeshBuilder, radial, tube, type Ring, type Weights } from './meshBuilder';
+import { muscle } from './muscles';
 import type { RigDims } from '../game/proportions';
 import type { BoneName, Kit } from './rig';
+import { CHARACTER } from '../config';
 
 /**
  * The athlete's surface, sculpted in the rest pose (arms down, palms to the
@@ -81,6 +83,12 @@ export function sculptBody(
     ...over,
   });
 
+  /** the skin over muscle `m`, `k` of the way to its thickest, on the front (`way` 1) or the back (-1) of the limb */
+  const swells = (m: Parameters<typeof muscle>[0], s: number, k: number, way: 1 | -1) => {
+    const i = muscle(m, s);
+    return (_cs: number, fr: number): readonly [number, number] => [i, k * CHARACTER.muscle.out[m] * H * Math.max(0, way * fr)];
+  };
+
   // ================================================================ legs
   for (const s of [-1, 1] as const) {
     const L = s < 0 ? 'L' : 'R';
@@ -104,15 +112,15 @@ export function sculptBody(
     const leg: Ring[] = [
       // (starts just above the hem: higher up, under the part of the shorts that bends with the hip, it would poke through)
       ring(th(0.38), 0.0456, 0.0484, 0.0474, skin, [[T, 1]]),
-      ring(th(0.5), 0.0435, 0.047, 0.0445, skin, [[T, 1]]),
-      ring(th(0.7), 0.038, 0.0405, 0.0385, skin, [[T, 1]]),
+      ring(th(0.5), 0.0435, 0.047, 0.0445, skin, [[T, 1]], { flex: swells('quads', s, 0.8, 1) }),
+      ring(th(0.7), 0.038, 0.0405, 0.0385, skin, [[T, 1]], { flex: swells('quads', s, 1, 1) }),
       ring(th(0.84), 0.0338, 0.0345, 0.0335, skin, kneeW(0.92), { keep: true }),
       ring(th(0.93), 0.0318, 0.0335, 0.031, skin, kneeW(0.74)),
       ring(th(1.0), 0.031, 0.0338, 0.0292, skin, kneeW(0.5), { keep: true }),
       ring(sh(0.07), 0.0298, 0.0315, 0.03, skin, kneeW(0.26)),
       ring(sh(0.16), 0.0292, 0.0282, 0.0338, skin, kneeW(0.08), { keep: true }),
-      ring(sh(0.3), 0.0288, 0.0264, 0.0382, skin, [[S, 1]]),
-      ring(sh(0.46), 0.0255, 0.0242, 0.0335, skin, [[S, 1]]),
+      ring(sh(0.3), 0.0288, 0.0264, 0.0382, skin, [[S, 1]], { flex: swells('calf', s, 1, -1) }),
+      ring(sh(0.46), 0.0255, 0.0242, 0.0335, skin, [[S, 1]], { flex: swells('calf', s, 0.7, -1) }),
       ring(sh(0.64), 0.021, 0.0214, 0.0246, skin, [[S, 1]], { keep: true }),
       ring(sh(0.84), 0.018, 0.0192, 0.02, skin, [[S, 1]], { keep: true }),
       ring(sh(1.0), 0.0176, 0.019, 0.0202, skin, [
@@ -348,6 +356,11 @@ export function sculptBody(
     const wr = wp(`hand${L}` as BoneName);
     const ua = (t: number) => lerpV(shd, elb, t);
     const fa = (t: number) => lerpV(elb, wr, t);
+    // (an upper arm: the biceps in front, the triceps behind)
+    const upper = (k: number): Ring['flex'] => {
+      const [front, behind] = [swells('biceps', s, k, 1), swells('triceps', s, k, -1)];
+      return (cs, fr) => (fr > 0 ? front(cs, fr) : behind(cs, fr));
+    };
     const elbW = (kU: number): Weights => [
       [U, kU],
       [Lo, 1 - kU],
@@ -373,8 +386,8 @@ export function sculptBody(
     });
     const arm: Ring[] = [
       ring(ua(0.22), 0.0282, 0.0286, 0.0296, skin, [[U, 1]]),
-      ring(ua(0.42), 0.0274, 0.03, 0.0288, skin, [[U, 1]]),
-      ring(ua(0.62), 0.0252, 0.0274, 0.0266, skin, [[U, 1]]),
+      ring(ua(0.42), 0.0274, 0.03, 0.0288, skin, [[U, 1]], { flex: upper(0.7) }),
+      ring(ua(0.62), 0.0252, 0.0274, 0.0266, skin, [[U, 1]], { flex: upper(1) }),
       ring(ua(0.8), 0.022, 0.0234, 0.0236, skin, elbW(0.92)),
       ring(ua(0.92), 0.0204, 0.021, 0.0224, skin, elbW(0.74)),
       ring(ua(1.0), 0.02, 0.0204, 0.0224, skin, elbW(0.5)),

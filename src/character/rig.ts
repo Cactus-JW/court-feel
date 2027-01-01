@@ -290,7 +290,7 @@ export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS
     if (q.bodySurface === surface) return true;
     surface = q.bodySurface;
     const old = material;
-    material = makeBodyMaterial(atlas, surface);
+    material = makeBodyMaterial(atlas, surface, old.flex);
     material.nearFade.copy(old.nearFade);
     fade();
     mesh.material = material;

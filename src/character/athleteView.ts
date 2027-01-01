@@ -7,6 +7,7 @@ import { blockFacing, sideLean } from '../game/blockHands';
 import { blockForm } from './blockForm';
 import { armRoom, newRod, type Rod } from './bodyRoom';
 import { BlockSteps } from './blockSteps';
+import { flexMuscles, stepShake, type Shake } from './muscles';
 import { netHand } from '../game/oneHand';
 import { SETTER_TARGET } from '../game/plays';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
@@ -172,7 +173,8 @@ const ARM_KEYS = {
   passFree: { w: [0.15, -0.2, 0.1], pole: [0.9, -0.2, -0.8] },
   passHands: { w: [-0.04, 0.1, 0.16], pole: [0.45, -1, 0.5] },
   /** the hands up in the setter's window: the elbows out and down, wide of the hands and a little back, the forearms up into the cocked wrists (the wrists are IK'd onto the ball) */
-  setPrep: { w: [-0.04, 0.17, 0.085], pole: [1, -0.8, -0.3] },
+  /** the hands at the forehead, the elbows out and a little ahead: seen from the side as bent as on film (tests/setFilm.test.ts) */
+  setPrep: { w: [-0.04, 0.17, 0.085], pole: [0.96, -0.7, 0.19] },
   /** the plant of a set jump: the hands in front of the chest, close to the body, elbows out and down (they go up from there with the jump) */
   setLoad: { w: [-0.05, -0.065, 0.12], pole: [1, -0.7, 0.05] },
   /** a set's arms coming down: halfway the hands pass apart in front of the chest, the elbows bent and dropping under them */
@@ -234,6 +236,9 @@ export class AthleteView {
   /** how far the body moved since the last frame */
   private rootMove = v3();
   private velS = v3();
+  /** the legs' soft parts after a landing (muscles.ts), and how fast the body was going up (m/s) a frame ago */
+  private readonly shake: Shake = { x: 0, v: 0 };
+  private fell = 0;
   /** the split step's hop this frame (m): the body and the feet leave the floor together */
   private hop = 0;
   private body = { drop: 0, spineX: 0, chestX: 0, chestY: 0, hipsY: 0, hipsX: 0, hipsZ: 0, chestZ: 0 };
@@ -1238,7 +1243,10 @@ export class AthleteView {
       chestZ += S.turn.tilt * lean;
       passLat -= S.turn.over * H * lean;
       if (st !== 'air' && st !== 'load') {
-        const sit = (S.sit * (1 + V.sit * sty.sit) + S.absorb * sm.absorb) * H;
+        // (the further off the net the longer the set, and the more of it comes from the legs; and they go down with the ball, not before it)
+        const deep = S.deep.sit * smoothstep(S.deep.from, S.deep.full, Math.abs(a.rpos.z));
+        const down = sm.released || sm.absorbing ? 1 : lerp(S.deep.wait, 1, smoothstep(S.deep.sink, S.drive, this.setLeft));
+        const sit = ((S.sit * (1 + V.sit * sty.sit) + deep) * down + S.absorb * sm.absorb) * H;
         if (sm.released) lift = S.heel * H * sm.push.long * (1 + V.rise * sty.rise) * sm.legs;
         // (a hair short of straight: the knees never lock)
         drop = lerp(drop, lerp(sit, -S.heelHips * lift, sm.legs), p);
@@ -1299,6 +1307,9 @@ export class AthleteView {
     form.lean = lerp(form.lean, fold.lean, fk);
     form.legs = lerp(form.legs, fold.legs, fk);
     form.press = lerp(form.press, press, fk);
+    // (the soft parts of the legs, shaken by a landing)
+    stepShake(this.shake, this.fell - a.vel.y < 0 && st === 'land' ? a.vel.y - this.fell : 0, dt);
+    this.fell = a.vel.y;
     const k = damp(bodyRate, dt);
     bd.drop = lerp(bd.drop, drop, k);
     bd.spineX = lerp(bd.spineX, spineX, k);
@@ -1414,6 +1425,7 @@ export class AthleteView {
   /** FX anchors (palms, head) from the current pose; the replay calls it after posing a frame */
   updateFxAnchors(): void {
     const B = this.rig.bones;
+    flexMuscles(B, this.shake.x, this.rig.material.flex);
     B.handR.getWorldPosition(this.palmR);
     B.handL.getWorldPosition(this.palmL);
     B.head.getWorldPosition(this.headPos);
@@ -4437,6 +4449,9 @@ export class AthleteView {
     this.key('setPrep', _s3, _sPole);
     // (some setters hold their elbows wider than others)
     _sPole.x *= (1 + V.elbows * sty.elbows) * (this.firstBall ? CHARACTER.fingers.elbows : 1);
+    // (they open out as the ball sinks in, which bends the wrists back, and come in again with the push)
+    const sunk = sm.released ? 1 - clamp01(sm.ts / sm.push.time) : Math.max(sm.give, sm.absorb);
+    if (!one) _sPole.z -= CHARACTER.set.elbowsOpen * sunk;
     if (!sm.released) {
       if (one !== 'dump') w.lerp(_s3, sm.prep);
       pole.lerp(_sPole, sm.prep);
@@ -4502,6 +4517,13 @@ export class AthleteView {
       .copy(palm0)
       .addScaledVector(dir, sm.push.reach)
       .addScaledVector(outward, one ? 0 : S.spread * (1 + V.spread * sty.spread));
+    if (!this.firstBall && !one && sm.push.back > 0) {
+      // (a back set goes on bent arms, off the arched back: they never lock)
+      const from = this.setShoulder0[i];
+      const most = S === CHARACTER.set ? CHARACTER.set.backArms * (d.upperArm + d.foreArm) : Infinity;
+      const long = _n3.subVectors(fin, from).length();
+      if (long > most) fin.addScaledVector(_n3, (most / long - 1) * sm.push.back);
+    }
     fin.y += (V.high * sty.high + s * V.uneven * sty.uneven) * sm.push.long;
     // (the body is still rising on its legs: the hands go with it)
     fin.add(this.shoulderWorld(s, _s4)).sub(this.setShoulder0[i]);

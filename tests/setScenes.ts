@@ -54,6 +54,12 @@ export interface Frame {
   chestUp: THREE.Vector3;
   ankleL: THREE.Vector3;
   ankleR: THREE.Vector3;
+  kneeL: THREE.Vector3;
+  kneeR: THREE.Vector3;
+  hipL: THREE.Vector3;
+  hipR: THREE.Vector3;
+  /** how far up (rad) the face is tipped */
+  faceUp: number;
   /** which way each palm faces */
   palmL: THREE.Vector3;
   palmR: THREE.Vector3;
@@ -150,7 +156,8 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
       const H = a.height;
       const out = {} as Tips;
       // (past its end joint: hand.ts)
-      for (const fi of FINGERS) out[fi.name] = B[`${fi.name}End${side}`].localToWorld(new THREE.Vector3(0, -(1 - FINGER_END) * fi.len * H, 0));
+      for (const fi of FINGERS)
+        out[fi.name] = B[`${fi.name}End${side}`].localToWorld(new THREE.Vector3(0, -(1 - FINGER_END) * fi.len * H, 0));
       const tp = thumbPath(side === 'R' ? 1 : -1);
       const e = tp[tp.length - 1].p;
       const j = tp[THUMB_END].p;
@@ -173,6 +180,11 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
       eye: v.eyePos.clone(),
       hips: world(B.hips),
       chestUp: new THREE.Vector3(0, 1, 0).applyQuaternion(B.chest.getWorldQuaternion(new THREE.Quaternion())),
+      kneeL: world(B.shinL),
+      kneeR: world(B.shinR),
+      hipL: world(B.thighL),
+      hipR: world(B.thighR),
+      faceUp: Math.asin(new THREE.Vector3(0, 0, -1).applyQuaternion(B.head.getWorldQuaternion(new THREE.Quaternion())).y),
       ankleL: world(B.footL),
       ankleR: world(B.footR),
       palmL: palm('L'),

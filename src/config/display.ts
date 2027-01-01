@@ -512,6 +512,22 @@ export const CHARACTER = {
     give: { least: -0.9, most: 1.5, step: 0.15, share: [0.45, 0.35, 0.2] as const, back: 0.14 },
     touch: [0.035, 0.1] as const,
   },
+  /**
+   * What moves under the skin (src/character/muscles.ts). `out`: how far (body heights) each muscle stands out when it is as short as it
+   * gets: about 6 mm, a few per cent of the limb. A biceps does from `biceps[0]` to `[1]` rad of bend at the elbow, a triceps as it straightens
+   * (`triceps[1]` down to `[0]`) with the arm up (all of it at `triceps[2]` rad), the front of the thigh over a bent knee (`quads`), the
+   * calf with the toes pointed (`calf`). `shake`: a landing shakes the legs' soft parts, `per` of a full muscle for each m/s
+   * stopped, `hz` times a second, dying down by `damp` of critical. By eye; the soft tissue of a thigh rings at
+   * 10 to 20 Hz after a heel strike, drawn at the low end so that it can be seen at 60 pictures a second.
+   */
+  muscle: {
+    out: { biceps: 0.0034, triceps: 0.0026, quads: 0.0032, calf: 0.0036 },
+    biceps: [0.4, 2],
+    triceps: [0.15, 1.1, 2],
+    quads: [0.25, 1.5],
+    calf: [0.1, 0.8],
+    shake: { per: 0.22, hz: 10, damp: 0.16 },
+  },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
   reachTilt: 0.36,
   /** a spiking palm meets the ball this far over the top of it (0 = square behind the line it leaves on) */
@@ -685,6 +701,8 @@ export const CHARACTER = {
      */
     give: 0.045,
     giveLead: 0.07,
+    /** the elbows open out as it sinks in, by this much of the way they point: that is what bends the wrists back under it. By eye */
+    elbowsOpen: 0.45,
     /**
      * The push: the hands go `reach` (m) along the way the ball left, from `reach[0]` for the slowest set
      * (`slow` m/s off the hands, a quick) to `reach[1]` for the fastest (`fast` m/s, a high ball to the
@@ -703,6 +721,8 @@ export const CHARACTER = {
     slow: 4.5,
     fast: 8,
     backUp: 0.75,
+    /** ...and they stop at this share of their length, shoulder to palm: on film a back set leaves the elbows at 153 degrees, a front set at 160 (Ridgway and Wilkerson 1986) */
+    backArms: 0.95,
     spread: 0.07,
     /**
      * Then the arms stay up `hold` (s, each set somewhere in the range) and come down over `relax` (s),
@@ -743,6 +763,13 @@ export const CHARACTER = {
     driveShare: 0.65,
     heel: 0.022,
     absorb: 0.012,
+    /**
+     * Off the net the set is longer and the legs send it: from `from` m off it the hips sink up to `sit` (body heights) lower, all of it
+     * `full` m off (on film the knees of a high set outside are bent to 141 degrees at the lowest and 170 as it goes: Ridgway, Hay and
+     * Gench 1986; 115 to 150 in Ridgway and Wilkerson's setters). They go down with the ball: from `wait` of it `sink` s before the touch
+     * to the whole as the drive begins, one movement down and up. A setter stood in the crouch for a quarter of a second.
+     */
+    deep: { from: 2, full: 5, sit: 0.035, wait: 0.35, sink: 0.42 },
     /**
      * After the touch the legs finish their drive `legsSlow` times as long as the arms' push (the legs
      * are slower than the arms). With the heels up the hips rise `heelHips` of the heels' lift: a hair
