@@ -520,9 +520,12 @@ export const CHARACTER = {
    * block, the hands come down this far outside the shoulders halfway down (straight down past a
    * shoulder, a folded elbow went into the net). Those were set by eye on rendered blocks. `wristOut` (m):
    * the wrist is this far out from under the hand's middle: an open thumb reaches further than the little
-   * finger, and the two then end at the edges of the simulation's hand.
+   * finger, and the two then end at the edges of the simulation's hand. `bend` (rad): a wrist goes no further back than this
+   * (66 degrees, a wrist's own limit is 60 to 75) as the arms fold, in a block that went for a tip or hid its hands. The elbows come down
+   * later than the hands then, and the palms stayed square to the net: bent back up to 143 degrees with the body a little turned
+   * (MatusGib, 2027-01-01: on our own serve "your palms go back at a weird angle").
    */
-  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01 },
+  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01, bend: 1.15 },
   /**
    * A tip's or a roll shot's hand from your own eyes (the drawn body has `HIT_FORM.soft`): up at the ball within `up` s of the tap and
    * waiting, the wrist laid back by `laid` (rad); after it the hand `stays` s, going on `after` (up, ahead: body heights), then `falls`;

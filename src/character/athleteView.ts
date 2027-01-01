@@ -566,8 +566,10 @@ export class AthleteView {
     now.premultiply(_hq2.setFromAxisAngle(_up, -this.yaw));
     const most = CHARACTER.limbs.turn * dt;
     const far = this.handWas[i].angleTo(now) > most;
-    const { state, lunge } = this.athlete;
-    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (state === 'dive' && !!lunge) || (this.handTurns[i] && far);
+    const { state, lunge, shapeTravel } = this.athlete;
+    // (folded hands too: the block is over in one step as the feet come down, and the palms went over with it)
+    const folded = shapeTravel.hide.at > 0;
+    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (state === 'dive' && !!lunge) || folded || (this.handTurns[i] && far);
     if (this.handTurns[i] && far) {
       now.copy(_hq1.copy(this.handWas[i]).rotateTowards(now, most));
       _hq1.setFromAxisAngle(_up, this.yaw).multiply(now);
@@ -2893,6 +2895,7 @@ export class AthleteView {
         _handPalm.lerp(_c1.set(0, -1, 0), handBlend > 0 ? onFloor : 1).normalize();
         handBlend = Math.max(handBlend, onFloor);
       }
+      const arm0 = _armLine.copy(fore);
       if (handBlend > 0) {
         // on the ball: the hand takes the exact facing the contact asks for
         if (this.sm.on || this.waitUp > 0.001) {
@@ -2905,6 +2908,15 @@ export class AthleteView {
         } else {
           fore.lerp(_handFore, handBlend).normalize();
           _f2.lerp(_handPalm, handBlend).normalize();
+        }
+      }
+      // (a block that folds: its elbow comes down later than its hand, and a wrist only bends so far back)
+      if (act?.kind === 'block' && a.shapeTravel.hide.at > 0) {
+        const past = fore.angleTo(arm0) - CHARACTER.blockPose.bend;
+        if (past > 0) {
+          _cq1.setFromAxisAngle(_c1.crossVectors(fore, arm0).normalize(), past);
+          fore.applyQuaternion(_cq1);
+          _f2.applyQuaternion(_cq1);
         }
       }
       this.turnsHand(i, s, fore, _f2, dt);
@@ -4515,5 +4527,6 @@ const _c1 = v3();
 const _c2 = v3();
 const _c3 = v3();
 const _c4 = v3();
+const _armLine = v3();
 const _pq = new THREE.Quaternion();
 const _e = new THREE.Euler();
