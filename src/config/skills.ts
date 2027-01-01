@@ -1142,5 +1142,7 @@ export const ASSIST = {
  * `hut`: the hut's peak, m over the hitter's hand: the lower, quicker high ball to a pin, and the
  * outside's set off a semi-system pass past the 3 m line. A set from the floor that peaks at least
  * this high is a high ball to an AI setter's error off a tight pass (TeamAI.setErr).
+ * `fastD`: the fast D's peak, m over the hitter's hand. It gives 0.9 s from the setter's hands to the
+ * hitter's, where 8 fast ones timed off broadcast film took 0.75 to 1.1 s (`D_FAST` in game/plays.ts).
  */
-export const PLAYBOOK = { minGap: 0.6, nameMax: 16, hutTop: 1.4, hut: 1.15 } as const;
+export const PLAYBOOK = { minGap: 0.6, nameMax: 16, hutTop: 1.4, hut: 1.15, fastD: 0.6 } as const;

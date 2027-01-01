@@ -15,13 +15,15 @@
       "e2e": ["free_OH"]
     },
     "spike": {
-      "unit": ["drills", "outWide"],
+      "unit": ["drills", "outWide", "spikePlaces", "placePicker"],
       "trace": [
         "spike/OH/perfect",
         "spike/MB/good",
         "spike/OPP/sloppy",
         "spike/OH/good/slow-mo assist",
         "spike/OH/good/double block",
+        "spike/OH/good/at 6",
+        "spike/OPP/good/at 1",
         "keys/spike/OH/runs off and keeps jumping when walked back",
         "keys/spike/OH/runs off and takes the stick when walked back",
         "keys/spike/MB/runs off, takes the stick and keeps jumping when walked back",
@@ -39,6 +41,10 @@
         "spike_MB_call3",
         "spike_OPP_call2",
         "spike_OPP_call3",
+        "spike_OH_at6",
+        "spike_OH_at6_call2",
+        "spike_OPP_at1",
+        "spike_OPP_at1_call2",
         "keys"
       ],
       "skill": ["spike-drill"],
@@ -119,34 +125,39 @@
       "manual": "Nothing plays Free Play as a libero: no unit test, no trace run, no end-to-end run. A person plays a few reps and sees that the drill feeds, scores and walks them back as it does for the positions that are played."
     },
     "spike/OH": {
-      "unit": ["drills", "outWide"],
+      "unit": ["drills", "outWide", "spikePlaces"],
       "trace": [
         "spike/OH/perfect",
         "spike/OH/good/slow-mo assist",
         "spike/OH/good/double block",
+        "spike/OH/good/at 6",
         "keys/spike/OH/runs off and keeps jumping when walked back",
         "keys/spike/OH/runs off and takes the stick when walked back",
         "keys/spike/OH/runs off, keeps jumping and looks away when walked back"
       ],
-      "e2e": ["spike_OH", "spike_OH_call2", "spike_OH_call3", "keys"],
+      "e2e": ["spike_OH", "spike_OH_call2", "spike_OH_call3", "spike_OH_at6", "spike_OH_at6_call2", "keys"],
       "note": "Read from a recording of the trace (main at 8b4c78e), the player's own athlete touches the ball 9 times in spike/OH/perfect (9 spikes); 8 times in spike/OH/good/slow-mo assist (8 spikes); 8 times in spike/OH/good/double block (8 spikes). It never touches it in keys/spike/OH/runs off and keeps jumping when walked back, keys/spike/OH/runs off and takes the stick when walked back, keys/spike/OH/runs off, keeps jumping and looks away when walked back: those play what the game does for a person between touches (the walk back, the last steps onto a set with the hands off), not the ball."
     },
     "spike/OPP": {
-      "trace": ["spike/OPP/sloppy"],
-      "e2e": ["spike_OPP", "spike_OPP_call2", "spike_OPP_call3"],
+      "unit": ["spikePlaces"],
+      "trace": ["spike/OPP/sloppy", "spike/OPP/good/at 1"],
+      "e2e": ["spike_OPP", "spike_OPP_call2", "spike_OPP_call3", "spike_OPP_at1", "spike_OPP_at1_call2"],
       "note": "Read from a recording of the trace (main at 8b4c78e), the player's own athlete touches the ball 8 times in spike/OPP/sloppy (8 spikes)."
     },
     "spike/MB": {
-      "unit": ["drills"],
+      "unit": ["drills", "spikePlaces"],
       "trace": ["spike/MB/good", "keys/spike/MB/runs off, takes the stick and keeps jumping when walked back"],
       "e2e": ["spike_MB", "spike_MB_call2", "spike_MB_call3"],
       "note": "Read from a recording of the trace (main at 8b4c78e), the player's own athlete touches the ball 10 times in spike/MB/good (10 spikes). It never touches it in keys/spike/MB/runs off, takes the stick and keeps jumping when walked back: those play what the game does for a person between touches (the walk back, the last steps onto a set with the hands off), not the ball."
     },
     "spike/S": {
+      "unit": ["spikePlaces"],
       "e2e": ["spike_S"]
     },
     "spike/L": {
-      "e2e": ["spike_L"]
+      "unit": ["spikePlaces", "placePicker"],
+      "e2e": ["spike_L"],
+      "note": "A libero has no spike to practise: the start screen offers none (tests/placePicker.test.ts) and a link opens the outside's. The end-to-end run still starts it past the menu."
     },
     "block/OH": {
       "manual": "Nothing plays the Block Drill as an outside hitter: no unit test, no trace run, no end-to-end run. A person plays a few reps and sees that the drill feeds, scores and walks them back as it does for the positions that are played."

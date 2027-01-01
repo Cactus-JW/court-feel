@@ -17,7 +17,7 @@ import { tuningFor } from '../src/core/level';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import type { ContactEvent, SetOption, SetPreview } from '../src/game/contact';
-import { attackHeight, D_PLAY, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { attackHeight, D_PLAY, D_PLAYS, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { callOptions, callSheet, dumpOption, type CallHitters } from '../src/game/callRuns';
 import { headlessGame } from './headlessGame';
 import { COMBOS } from '../src/game/combos';
@@ -136,7 +136,7 @@ describe('the set window: your touch and the level set its size', () => {
     expect(tier('OPP', 'Back 1')).toBe('backQuickOpp');
     expect(tier('MB', 'Push')).toBe('push');
     expect(tier('MB', 'Shoot')).toBe('push');
-    for (const p of [...Object.values(SETTER_PLAYS).flat(), D_PLAY]) {
+    for (const p of [...Object.values(SETTER_PLAYS).flat(), ...D_PLAYS]) {
       const share = W[p.tier ?? 'high'];
       if (['High', '1', 'Back', 'D'].includes(p.short)) expect(share, p.name).toBe(1);
       else expect(share, p.name).toBeLessThan(1);
@@ -592,12 +592,54 @@ describe('the setter front row: the D and the dump', () => {
     expect(c.pick).toBeNull();
     expect(dumpOption(c, setter(0.7), ENV.netTop)).toBeNull();
   });
-  it('front row, the opposite is in the back row: their one call is the D, hit from behind the 3 m line', () => {
+  it('front row, the opposite is in the back row: 3 again steps from the D to the fast D and back, both from behind the 3 m line', () => {
     const c = new SetterCalls();
     c.frontRow = true;
+    expect(c.play('OPP')).toBe(D_PLAY);
+    c.press('OPP');
+    const said = [c.label('OPP')];
+    for (let i = 0; i < 2; i++) {
+      c.press('OPP');
+      said.push(c.label('OPP'));
+    }
+    expect(said).toEqual(['D', 'Fast D', 'D']);
+    for (const p of D_PLAYS) expect(p.lane.sz).toBeGreaterThan(COURT.attackLine);
+  });
+  it('a fast D, like a fast back, goes off a good pass only; the D off any', () => {
+    expect(D_PLAYS.filter(needsGoodPass).map((p) => p.short)).toEqual(['Fast D']);
+    // out of system their key again asks for it all the same, as it asks a front-row opposite for the fast back
+    const c = new SetterCalls();
+    c.frontRow = true;
+    c.lock(true);
+    c.press('OPP');
+    expect(c.isHigh('OPP')).toBe(true);
+    c.press('OPP');
+    expect(c.play('OPP').short).toBe('Fast D');
+    expect(c.isHigh('OPP')).toBe(false);
+  });
+  it('the opposite keeps a call for each row: what you called at the net is not a call from the back row', () => {
+    const c = new SetterCalls();
+    c.press('OPP');
+    c.press('OPP');
+    expect(c.play('OPP').short).toBe('Fast');
+    c.frontRow = true;
     expect(c.play('OPP').short).toBe('D');
-    expect(c.step('OPP').n).toBe(1);
-    expect(D_PLAY.lane.sz).toBeGreaterThan(COURT.attackLine);
+    c.press('OPP');
+    expect(c.play('OPP').short).toBe('Fast D');
+    c.frontRow = false;
+    expect(c.play('OPP').short).toBe('Fast');
+  });
+  it('a play off the wheel gives a back-row opposite the D, and is named only while they have it', () => {
+    const c = new SetterCalls();
+    c.frontRow = true;
+    c.press('OPP');
+    c.press('OPP');
+    const spread = COMBOS.find((x) => x.name === 'Fast spread')!;
+    expect(c.setCombo(spread)).toBe(true);
+    expect(c.play('OPP').short).toBe('D');
+    expect(c.combo()?.name).toBe('Fast spread');
+    c.press('OPP');
+    expect(c.combo()).toBeNull();
   });
   it('front row, 5 picks the dump: short behind the block, again for the deep corner', () => {
     const c = new SetterCalls();

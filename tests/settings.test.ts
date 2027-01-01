@@ -159,9 +159,10 @@ describe('loadSettings', () => {
 
 describe('quick-start links', () => {
   it('parses a full link', () => {
-    expect(parseLaunchParams('?mode=spike&pos=MB&cam=fp&bot=good&hand=left&level=rec')).toEqual({
+    expect(parseLaunchParams('?mode=spike&pos=MB&cam=fp&bot=good&hand=left&level=rec&at=2')).toEqual({
       mode: 'spike',
       pos: 'MB',
+      at: 2,
       cam: 'fp',
       bot: 'good',
       hand: 'left',
@@ -179,10 +180,11 @@ describe('quick-start links', () => {
     expect(parseLaunchParams('')).toBeNull();
   });
 
-  it('unknown camera, bot, hand and level values are ignored', () => {
-    expect(parseLaunchParams('?mode=block&cam=drone&bot=godmode&hand=ambi&level=olympic')).toEqual({
+  it('unknown camera, bot, hand, level and place values are ignored', () => {
+    expect(parseLaunchParams('?mode=block&cam=drone&bot=godmode&hand=ambi&level=olympic&at=9')).toEqual({
       mode: 'block',
       pos: 'OH',
+      at: null,
       cam: null,
       bot: null,
       hand: null,

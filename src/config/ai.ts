@@ -161,6 +161,17 @@ export const AI = {
     lineLane: 2.0,
     /** cross digger: this far outside the inside blocker's shadow, and at least `sideIn` inside the sideline */
     crossOutside: 0.5,
+    /**
+     * Cross digger, against a back-row ball at the pin (further off the net than `backOff`: the D): this
+     * share of the way out from the block's shadow to the far sideline (0: beside the block, 0.5: the
+     * middle of the open court). From 2 m back the block hides less court than from the net, so beside
+     * it the digger stood in the middle of the court with zone 5 empty behind them. Our own number,
+     * not a coach's: measured on 100 to 220 D balls each in all-AI Pro matches, the D killed
+     * (untouched) 57% beside the block, 40% at a quarter, 29% at a third and 15% at a half. A third
+     * is what the D killed before it moved out to the pin (29%), and what the front-row opposite does
+     * (29 to 33%).
+     */
+    crossOpen: 0.33,
     sideIn: 1.0,
     /**
      * Middle back: against a closed block it stays deep at `middleBack` (the end line is 9 m: feet

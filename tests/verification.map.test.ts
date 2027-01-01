@@ -130,9 +130,9 @@ function traceRuns(script: string): string[] {
 
 /** every check of the end-to-end run that has a name: its drill runs (`spike_OH_call2`) and its phases (`touch`) */
 function e2eChecks(script: string): string[] {
-  const keyOf = valueOf(`(mode, pos, call) => ${/^ *const key = (call \? .*);$/m.exec(script)?.[1] ?? 'undefined'}`);
+  const keyOf = valueOf(`(mode, pos, call, at) => ${/^ *const key = (`\$\{mode\}.*);$/m.exec(script)?.[1] ?? 'undefined'}`);
   const runs = valueOf(declared(script, 'runs')).map(
-    ([mode, pos, call = 0]: [string, string, number?]) => keyOf(mode, pos, call) as string,
+    ([mode, pos, call = 0, at]: [string, string, number?, number?]) => keyOf(mode, pos, call, at) as string,
   );
   const phases = [...script.matchAll(/^phase\('(\w+)'\);/gm)].map((m) => m[1]).filter((phase) => phase !== 'done');
   return [...new Set([...runs, ...phases])];

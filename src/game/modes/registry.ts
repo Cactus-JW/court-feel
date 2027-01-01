@@ -9,7 +9,8 @@ import { FreePlay } from './freePlay';
 import { Match } from './match';
 import { MiniRally } from './miniRally';
 
-export function createMode(id: ModeId, g: DrillHost, pos: PositionId): Mode {
+/** `at`: your place in the rotation, 1 to 6, for the drill that asks (the Spike Drill); none is the position's own */
+export function createMode(id: ModeId, g: DrillHost, pos: PositionId, at?: number | null): Mode {
   switch (id) {
     case 'free':
       return new FreePlay(g, pos);
@@ -27,6 +28,6 @@ export function createMode(id: ModeId, g: DrillHost, pos: PositionId): Mode {
       return new ServeDrill(g, pos);
     case 'spike':
     default:
-      return new SpikeDrill(g, pos);
+      return new SpikeDrill(g, pos, at);
   }
 }

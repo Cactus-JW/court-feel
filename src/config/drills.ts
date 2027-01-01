@@ -334,8 +334,13 @@ export const RECEIVE_DRILL = {
  * The Spike drill (src/game/modes/spikeDrill.ts): the coach tosses to your setter (`COACH_TOSS`),
  * the setter sets your lane and you attack a target zone. Tuned by play and first seen in the
  * drill's first commit (8c7183c, 2026-11-02), apart from the ones said otherwise.
+ * - `place`: where in the rotation (1 to 6) each position stands until you pick another: the front-row
+ *   place players switch to for the attack, left front, right front and the middle. The setter's is
+ *   right front, in the front row (from the back row there is no attack on two).
  * - `cast`: your setter's and the coach's kit seeds, and where the coach stands on your court,
- *   turned `coach.yaw` rad when placed.
+ *   turned `coach.yaw` rad when placed. For the D they stand at `coachLeft`: the same spot mirrored
+ *   about the setter, so the toss is as long and as high. At `coach` they were 1.3 m from the start
+ *   of your run, and stood between you and the setter (the owner, 2026-12-29: "in my way").
  * - `zones`: the target zones on their court, each a rectangle from `x0` to `x1` and `z0` to `z1`.
  *   `pin` is for a left-side attacker and is mirrored for the opposite and the setter. A middle
  *   hits zone 1 or zone 5 (`middle`, 729d7bb, 2026-11-02).
@@ -363,16 +368,19 @@ export const RECEIVE_DRILL = {
  * - `crowd`: `perfect` for a good kill off a full Perfect (`ContactEvent.perfect`: a Perfect that
  *   is not a tip and was at least half charged), `good` for any other good kill, and `other` for
  *   everything else.
- * - `say`: the opening line (729d7bb), the line when you change the block (ce94650) and when you
- *   call a set (729d7bb).
+ * - `say`: the opening line (729d7bb), the line when you change the block (ce94650), when you
+ *   call a set (729d7bb), when you change rows (longer than a call: it says where you stand too), and
+ *   after a back-row attack fault.
  * - `slack` (142263c, 2026-11-02, and the same from 729d7bb when you call another set).
  * Two numbers stay in the drill: the 3 block levels B cycles through and the conversion from m/s
  * to km/h.
  */
 export const SPIKE_DRILL = {
+  place: { OH: 4, OPP: 2, MB: 3, S: 2 },
   cast: {
     seed: { setter: 11, coach: 3 },
     coach: { x: 3.6, z: 6.4, yaw: 0.35 },
+    coachLeft: { x: -1.6, z: 6.4 },
   },
   zones: {
     pin: [
@@ -399,7 +407,7 @@ export const SPIKE_DRILL = {
   timing: { intro: 1.2, lessonIntro: 0.45, toss: 0.35, release: 0.62, liveMax: 7, result: 1.9 },
   points: { perfect: 100, good: 60, other: 30, tooled: 50, speedOver: 70, kill: 50, onTarget: 100 },
   crowd: { perfect: 1, good: 0.6, other: 0.1 },
-  say: { intro: 3.6, block: 1.8, call: 1.6 },
+  say: { intro: 3.6, block: 1.8, call: 1.6, row: 2.2, fault: 2.4 },
   slack: 0.6,
 } as const;
 

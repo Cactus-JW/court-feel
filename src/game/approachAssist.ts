@@ -7,15 +7,16 @@ import { FEET_OFF_NET, type Athlete } from './athlete';
 
 /**
  * What the player's attack is heading for, as the drill sees it. `key` is the touch it was worked
- * out from: a new key is a new ball, planned afresh.
+ * out from: a new key is a new ball, planned afresh. `behind`: a back-row attack, the run leaves the
+ * floor at least this far (m) from the net, and never goes on past it.
  */
 export type AttackTarget =
   /** not yet a set: wait at the run's start (off the net) */
   | { kind: 'start'; x: number; z: number; key: unknown }
   /** the set is in the air: meet it at the top of the jump (the ball's prediction) */
-  | { kind: 'ball'; key: unknown }
+  | { kind: 'ball'; key: unknown; behind?: number }
   /** a fast set not yet made: it will be at `contact` at sim time `tc` */
-  | { kind: 'point'; contact: THREE.Vector3; tc: number; key: unknown }
+  | { kind: 'point'; contact: THREE.Vector3; tc: number; key: unknown; behind?: number }
   /** a quick: leave the floor at `tTakeoff` (the setter's touch) and meet it over `spot` */
   | { kind: 'quick'; spot: { x: number; z: number }; tTakeoff: number; key: unknown };
 
@@ -98,9 +99,9 @@ export function planFor(
 ): ApproachPlan | null {
   const yaw = me.yaw;
   return target.kind === 'ball'
-    ? planApproach(me, pred(), now, yaw, yaw, undefined, 0, shape)
+    ? planApproach(me, pred(), now, yaw, yaw, undefined, target.behind, shape)
     : target.kind === 'point'
-      ? planToPoint(me, now, target.contact, target.tc, yaw, yaw, undefined, 0, shape)
+      ? planToPoint(me, now, target.contact, target.tc, yaw, yaw, undefined, target.behind, shape)
       : planQuick(me, now, target.spot, target.tTakeoff, yaw, yaw, undefined, shape);
 }
 
@@ -187,7 +188,9 @@ export class ApproachAssist {
         pred().posAt(now + r.dt, this.at);
         const side = Math.sign(me.pos.z) || 1;
         const tx = this.at.x - r.dx;
-        const tz = side * Math.max(FEET_OFF_NET + A.netStop, side * (this.at.z - r.dz));
+        // (a back-row hitter stops short of the 3 m line: late, a step more is a fault)
+        const stop = Math.max(FEET_OFF_NET + A.netStop, target.behind ?? 0);
+        const tz = side * Math.max(stop, side * (this.at.z - r.dz));
         const dx = tx - me.pos.x;
         const dz = tz - me.pos.z;
         const d = Math.hypot(dx, dz);
@@ -198,7 +201,8 @@ export class ApproachAssist {
       } else if (now >= p.tPress && this.onward) {
         // past the moment to jump, a run to a spot (a quick, a set still to come): it goes on, at
         // full pace, the way it was going, until you jump or get to the net
-        const atNet = Math.abs(me.pos.z) <= FEET_OFF_NET + A.netStop;
+        const line = target.kind === 'point' ? (target.behind ?? 0) : 0;
+        const atNet = Math.abs(me.pos.z) <= Math.max(FEET_OFF_NET + A.netStop, line);
         ax = atNet ? 0 : this.onward.x;
         az = atNet ? 0 : this.onward.z;
         sprint = !atNet;

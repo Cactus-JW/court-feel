@@ -17,6 +17,8 @@ export interface DrillMarkers {
   machine(): MachineMark;
   /** the shadow of the block on their floor */
   blockShadow(): ShadowMark;
+  /** the home 3 m line, lit: a back-row attacker takes off behind it */
+  attackLine(): LineMark;
   /** where the feet go on an approach */
   approachGuide(): GuideMark;
   /** take everything off the court (the drill is over) */
@@ -32,6 +34,10 @@ export interface RingMark {
   colour(hex: number): void;
   /** ease its brightness towards `to` (0..1): a ring lights up, it does not blink */
   fade(to: number, dt: number): void;
+}
+
+export interface LineMark {
+  visible: boolean;
 }
 
 export interface HaloMark {
@@ -92,6 +98,7 @@ export const NO_MARKERS: DrillMarkers = {
   zone: () => ({ set() {}, update() {} }),
   machine: () => ({ place() {}, lamp() {}, aim() {} }),
   blockShadow: () => ({ draw() {} }),
+  attackLine: () => ({ visible: false }),
   approachGuide: () => ({ update() {} }),
   clear() {},
   objects: [],

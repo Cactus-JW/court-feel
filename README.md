@@ -97,7 +97,7 @@ Real frames from the game: no paint-overs, no staged cameras.
       <b>The split step.</b> As their hitter swings, the defence hops and lands on the contact. Team-mates give way to whoever plays the ball.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/spike-drill-pipe.jpg" alt="Spike Drill from the side: the libero in the air in front of the 3 m line on a pipe, the setter at the net">
+      <img src="docs/screenshots/spike-drill-pipe.jpg" alt="Spike Drill from the side: the outside in the air in front of the lit 3 m line on a pipe, the setter at the net">
       <b>The pipe.</b> In system it's met a little over 2 m off the net: take off behind the 3 m line, feet clear of it, and broad-jump in.
     </td>
   </tr>
@@ -127,7 +127,7 @@ Real frames from the game: no paint-overs, no staged cameras.
       <b>On your phone.</b> A joystick for your feet, drag to aim, hold to jump and hold to swing. The timing windows are the same as on a keyboard.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/start-screen.jpg" alt="Start screen, Train: the BETA tag under the name, the six drills in a list, the Spike Drill's panel with its own keys, the five positions to play it as, and PLAY; the venue, athlete and settings pills at the top right">
+      <img src="docs/screenshots/start-screen.jpg" alt="Start screen, Train: the BETA tag under the name, the six drills in a list, the Spike Drill's panel with its own keys, the five positions to play it as, the court to pick a place on (the outside at 6, for the pipe) and PLAY; the venue, athlete and settings pills at the top right">
       <b>Pick a drill.</b> Each drill shows what it scores, its own keys and the position you play it as.
     </td>
   </tr>
@@ -273,13 +273,13 @@ Settings → **Spike timing collar** turns it off (on by default).
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally and Match) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
 | X | Mini Rally and Match, at every level: rewind the rally, up to 10 seconds back, and play on from the moment you pick, at any time you like (in a rally, while the ball is dead, before a serve) and as often as you like: a counter in the corner says how many. The score goes back too (in a Match the sets, the rotation, the change of ends and your numbers on the end screen with it), and the same ball comes until you do something different. The play stops where you press it. Along the bottom lies the rally: the ball's height against the net, every touch on it, yours in gold. A and D (held; longer is faster) or a drag with the left button run it back and forward, Q and E go from touch to touch with a second of run-up. W watches it at the speed it happened, S in slow motion (¼×) and F fast (2×); the same key again pauses, and it goes on playing after you run it back or jump. Space plays on from there and X goes back to now, where the rally goes on at full speed as if you had never pressed it. Before it plays on there is a moment to get ready, with the keys you were holding then on the screen: hold them, and your run-up or your jump goes on as it was. While it waits the keys are the play's, and X still goes straight back to now. After your own mistake a small tip at the bottom reminds you (Settings, Controls: "Flashback tip"). On a phone: REWIND, top right; drag, tap the line, or tap ¼×, play or 2×. |
 | N | Reset / skip the current rep (Mini Rally and Match: re-serve; after a match: play another, on its end screen too) |
-| 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill, and a Match while the next serve is yours (from the end of the point before it until your toss): 1 / 2 / 3 is your serve (standing float, jump float, jump serve). In a Match your routes follow your place in the rotation: the pipe's as the back-row outside, the D as the back-row opposite, the left pin's as the opposite with the setter at 1 on their serve (the outside at 2 has the right pin's) until the first ball is over |
+| 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill, and a Match while the next serve is yours (from the end of the point before it until your toss): 1 / 2 / 3 is your serve (standing float, jump float, jump serve). In a Match your routes follow your place in the rotation: the pipe's as the back-row outside, the D and the Fast D as the back-row opposite, the left pin's as the opposite with the setter at 1 on their serve (the outside at 2 has the right pin's) until the first ball is over |
 | C (hitter) | Spike Drill, Mini Rally and Match, as a hitter: the route panel. Your half of the court from above with every route's run and where it is hit, its tempo, and the play your setter has called with your team-mates' routes in it. C again closes it; the game does not stop for it. |
 | 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally and Match as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a semi-system pass each hitter runs the set the pass allows (see "Out of system" below). Off a HIGH! pass everyone gets a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
 | 5 | Setter Drill, front row (and a Match, while you are the setter in the front row): your dump (again: short into the open floor behind the block, or the deep corner). Pressed as the ball reaches your hand at the top of the jump, one hand sends it flat over the tape. |
 | C | When you set: the play wheel. Hold C, move the mouse towards a play and let go (or press C, then the play's number or click). It calls a combination for all your hitters at once; before the pass only. In the Mini Rally and the Match it opens from the end of a point until our next pass (the serve waits while it is open; in a rally it sits at the side and the game does not slow for it). |
 | Plays (start screen, top bar) | Make your own play (one set for each hitter), name it, and put it on the play wheel in place of one of the built-in ones. |
-| G | Setter Drill: front row or back row. Front row, the opposite hits the D from the back row and you may dump. |
+| G | Setter Drill: front row or back row. Front row, the opposite hits the D from the back row and you may dump. Spike Drill, as an outside or an opposite: front row or back row, for the pipe or the D. |
 | H | Mini Rally and Match, when the second ball is yours and you can't get to it: HELP. The libero sets it if it can, else a team-mate bumps it up. A pass you can't reach is called for you (Settings: **Auto help call**). |
 | B | Spike Drill: opposing block off / single / double, with its shadow drawn on their floor (see below) |
 | Esc | Pause / settings |
@@ -303,7 +303,7 @@ Hold the phone sideways.
 | **BLOCK** | Hands up and load a jump; release to take off. The hands stay up until you land. When the ball is dropping onto you from your side the button reads **SET** and sets instead (it loads no jump: off a pass in system or semi-system your body goes up by itself, the jump set): press as the ball reaches your hands, release in the green. Let go of SET in a jump set and the ball goes at once, in the air. **Holding BLOCK, slide your finger to shape the block:** left or right for both hands that way, up for a wide Y, down to hide the hands, back to the middle for the plain block. It stays as it is when you let go, and the button says which it is. |
 | **PASS** | Hold: platform ready. Tap it twice quickly to dive. |
 | **TOSS** | Serve toss (Serve Drill, Free Play, and a Match while the next serve is yours, from the end of the point before it: the button shows only then, with the 1 / 2 / 3 serve chips). Hold it longer for a higher toss. |
-| Top bar | One thin bar along the top edge. Right: pause, the score (Mini Rally, with a gold dot on the serving side), reset rep (the drills), REWIND (Mini Rally and Match) and REPLAY when your last attempt can be watched again; the camera is the pause menu's View. Left: one chip per route (Spike Drill, Mini Rally, as a hitter) and ROUTES for the route panel (drag on it to scroll, tap a route to call it; ROUTES again closes it), or, when you set, one chip per hitter with the call they run (tap a hitter to pick, again for their next set; PLAY calls a play until the pass: hold it, slide onto a play on the wheel and let go, or tap PLAY, then touch a play and let go; Setter Drill: ROW for the front row, DUMP; Mini Rally: HELP). Each call is in its hitter's colour, as on the call cards, and the one that is on is underlined. Also the opposing block toggle (Spike Drill), your serve (Serve Drill) or feed types (Free Play). |
+| Top bar | One thin bar along the top edge. Right: pause, the score (Mini Rally, with a gold dot on the serving side), reset rep (the drills), REWIND (Mini Rally and Match) and REPLAY when your last attempt can be watched again; the camera is the pause menu's View. Left: one chip per route (Spike Drill, Mini Rally, as a hitter) and ROUTES for the route panel (drag on it to scroll, tap a route to call it; ROUTES again closes it), or, when you set, one chip per hitter with the call they run (tap a hitter to pick, again for their next set; PLAY calls a play until the pass: hold it, slide onto a play on the wheel and let go, or tap PLAY, then touch a play and let go; Setter Drill: ROW for the front row, DUMP; Mini Rally: HELP). Each call is in its hitter's colour, as on the call cards, and the one that is on is underlined. Also the opposing block toggle (Spike Drill), ROW for your other row (Spike Drill, as an outside or an opposite), your serve (Serve Drill) or feed types (Free Play). |
 | Button sizes | The buttons stay in the same places; your position sizes them. A setter's SET is bigger and HIT smaller, a middle's BLOCK bigger and PASS smaller, a libero's PASS bigger and HIT and JUMP smaller. |
 | On a phone | Only the court, the buttons and the top bar: no title, speed, streak, camera name or drill intro line, and the set bar without its checklist. A drill's score sentence is a small line under the bar, the grade, the drill's message and a banner stack without covering each other (the grade, the banner and the calls over the players are small, so a rally stays in view), and the play wheel opens below the bar, scaled to fit. A replay says *tap to skip* at the bottom centre; REPLAY becomes CAM, which changes the view, and holding REPLAY plays the whole point in the Mini Rally. Key hints start off (Settings → Key hints). The field of view is a phone's own, 62° (Settings → Camera): a phone held sideways then sees about as wide as a 16:9 monitor at 72°. |
 | Route panel, play wheel | A touch anywhere off the open panel or wheel closes it, and still does its own job: the stick runs, JUMP jumps, a chip calls its route or picks its hitter, a drag on the court aims. Closing the wheel calls no play. While a finger points at a play the wheel stays, and letting go calls it. |
@@ -331,7 +331,7 @@ power and ball control, where drills start you, and what the AI asks of you.
 | **Opposite (OPP)** | 1.99 m | 0.90 m | Biggest jump and power, back sets to the right pin |
 | **Middle Blocker (MB)** | 2.04 m | 0.82 m | First-tempo quick (jump as the setter touches the ball), blocks along the net |
 | **Setter (S)** | 1.90 m | 0.74 m | Sets every second ball, attacks on two |
-| **Libero (L)** | 1.82 m | 0.66 m | Fastest feet and cleanest passing (back-row pipe in the spike drill) |
+| **Libero (L)** | 1.82 m | 0.66 m | Fastest feet and cleanest passing. May not attack above the net, so no Spike Drill |
 
 ### Your athlete (hitting hand, custom height, vert and spike power)
 
@@ -376,6 +376,27 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | Outside | High ball to the pin | Go: fast and flat to the pin | 3 ball: run inside, hit between middle and pin |
    | Middle | 1: quick in front of the setter | Shoot (31): out towards the outside, fired flat | Back quick: behind the setter |
    | Opposite | Back set to the pin | Fast back set | Back 2: close behind the setter |
+
+   **Stand at** (Train, the Spike Drill's panel) picks your place in the
+   rotation, 1 to 6. The rest of the team stands as it does in a Match, and
+   what you hit follows from the place:
+
+   | | Front row | Back row |
+   |---|---|---|
+   | Outside | 4 and 3: the left pin. 2: the right pin, with the setter at 1 | 5, 6, 1: the pipe (High, Bic, Back bic, Behind) |
+   | Opposite | 2 and 3: the right pin. 4: the left pin, with the setter at 1 | 1, 5, 6: the D (D, Fast D) |
+   | Middle | 2, 3, 4: the quicks | none: the libero is on for you |
+   | Setter | 2, 3, 4: attack on two | none: you may not attack in front of the 3 m line |
+
+   **G** (ROW on a phone) puts you in the other row between reps. In the back
+   row the 3 m line lights up on the floor. Take off on it or in front of it
+   and hit the ball above the net, and the rep is a BACK-ROW ATTACK fault: no
+   points, as in a match. The approach help brakes behind the line for you,
+   and landing in front of it is fine. The D and the Fast D are hit at one
+   spot, off one run, and differ in time: the D is 1.3 s from the setter's
+   hands to yours, the Fast D 0.9 s, so you are running before the set. A
+   libero may not attack above the net at all, so the drill has no place for
+   them, and points them to Serve Receive.
 
    With **Run-up spot and timing** on (Settings, on by default) a spot shows
    where to take off, and two rings close in on a small dashed circle (on the
@@ -699,11 +720,13 @@ screen show them. Only your player uses them; AI players keep the defaults.
    swings, the defence split-steps: a small hop, landing on the contact.
 
    **The defence reads the set.** Perimeter defence: as their set flies, the line
-   digger goes to the line, the cross digger (the libero, at left back) cross court
-   outside your block, the back-row outside deep at the end line beside a closed
-   block (and up onto the seam when one opens), and the front-row player who isn't
-   blocking pulls off the net for tips (on the pipe nobody does: all three block it and
-   the back row steps in and forward). Nobody chases a hit
+   digger goes to the line, the cross digger (the libero, at left back) cross
+   court outside your block (further out against a back-row ball from the pin,
+   the D, which comes from deeper so the block hides less), the back-row
+   outside deep at the end line beside a closed block (and up onto the seam
+   when one opens), and the front-row player who isn't blocking pulls off the
+   net for tips (on the pipe nobody does: all three block it and the back row
+   steps in and forward). Nobody chases a hit
    before a reaction time after it, so a well-placed shot beats them. On an easy ball
    (their free ball, or your soft block that the passer gets to in time) the setter
    runs to the net and the front row leaves it before the pass is even made (and once
@@ -870,7 +893,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
      only from behind the 3 m line and may not block: an attack above the net
      after a take-off in the front zone is **BACK-ROW ATTACK**, a block is
      **BACK-ROW BLOCK**, yours too. As the back-row outside your routes are the
-     pipe's, as the back-row opposite the D. The setter's calls go by that place
+     pipe's, as the back-row opposite the D and the Fast D (off a HIGH! pass
+     both are one high ball). The setter's calls go by that place
      too: off a semi-system pass the back-row outside hears the pipe the pass
      allows (**BIC!**, **BACK BIC!**), and the high ball off the cover of a
      blocked attack is the front-row pin hitter's only (a back-row opposite
@@ -1041,7 +1065,7 @@ already running to a spot:
 | High balls (outside, back set, pipe, D) and the middle's 1 | all of it |
 | Hut | 90% |
 | The middle's back 1 | 85% |
-| Go, fast back, bic; the middle's push 1 and shoot | 70% |
+| Go, fast back, Fast D, bic; the middle's push 1 and shoot | 70% |
 | The inside balls (3, 2, X, back 2, the pipe behind you, the back bic); the opposite's back 1 | 60% |
 
 The ball stays in your hands 0.15 s of game time, about twice a real set touch
@@ -1069,7 +1093,7 @@ then the faster ones, then the inside and behind ones.
 |---|---|
 | Outside (1) | High · Hut (a lower outside) · Go (fast to the pin) · 3 (inside) · 2 (inside, right behind the quick) |
 | Middle (2) | 1 (quick in front) · Push (a quick pushed further along the net) · Shoot (31) · Back 1 |
-| Opposite (3) | Back (the pin) · Fast · Back 2 · Back 1 (a quick behind you) · X (crossing in front of you for a 2 behind the quick) |
+| Opposite (3) | Back (the pin) · Fast · Back 2 · Back 1 (a quick behind you) · X (crossing in front of you for a 2 behind the quick). From the back row (you are front row): D · Fast D |
 | Pipe (4) | High (the pipe, a high ball) · Bic (the back-row quick) · Back bic (the bic behind your back) · Behind (the pipe right behind your back) |
 
 The pipe called High is as slow as the outside's high ball: 1.27 s from your
@@ -1167,8 +1191,9 @@ middle of a formed block can still be stuffed.
 **The dump** (Setter Drill, front row: G, then 5; in a Match the rotation puts
 you there). A back-row setter may not attack a ball above the net, and with
 three hitters at the net you are back row; in the front row the opposite is
-behind you and hits the D. The dump is your own attack on the second ball,
-from within 1.6 m of the net: short into the open floor behind their block or
+behind you and hits the D, at the right pin from behind the 3 m line. The dump
+is your own attack on the second ball, from within 1.6 m of the net: short
+into the open floor behind their block or
 (5 again) to the deep corner.
 
 It is a jump and one hand. With the dump picked your body goes up the whole
@@ -1752,7 +1777,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, serve, rally, match; bots: perfect, good,
   sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit, `&level=rec` plays the Mini Rally or the Match at
-  that level: rec, club, college, pro). Unknown values are ignored: an
+  that level: rec, club, college, pro, `&at=6` stands you at that place in the rotation in the Spike Drill, 1 to 6). Unknown values are ignored: an
   unknown mode opens the menu, an unknown position falls back to OH.
   `?tutorial=0` starts the first-run lesson at the welcome (0 welcome,
   1 together, 2 slow motion, 3 full speed); add `&lesson=float`,

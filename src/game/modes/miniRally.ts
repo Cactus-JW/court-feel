@@ -29,6 +29,7 @@ import type { AiHost } from '../brains';
 import type { Outcome } from '../judge';
 import { attackHeight, BACKUP_TARGET, isQuick, laneFor, needsGoodPass, quickSpot, SET_PLAYS, type SetPlay } from '../plays';
 import { rallyAttackPhase, type AttackTarget } from '../approachAssist';
+import { backRowTakeoff } from '../backRowAttack';
 import { solveApex } from '../../physics/solve';
 import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
@@ -265,6 +266,11 @@ export class MiniRally extends Mode {
     return SET_PLAYS[this.position] ? 'front' : null;
   }
 
+  /** your run leaves the floor at least this far off the net (undefined: a front-row run, or none) */
+  get takeoffBehind(): number | undefined {
+    return this.userRun === 'back' ? backRowTakeoff() : undefined;
+  }
+
   /** the user holds a job the setter sets (outside, middle, opposite; in a match the pipe and the D too) */
   private get hitter(): boolean {
     return this.userRun !== null;
@@ -367,7 +373,8 @@ export class MiniRally extends Mode {
   userAttack(): AttackTarget | null {
     const at = this.attackPhase();
     if (!at) return null;
-    if (at.phase === 'set') return { kind: 'ball', key: at.lt };
+    const behind = this.takeoffBehind;
+    if (at.phase === 'set') return { kind: 'ball', key: at.lt, behind };
     const g = this.g;
     const { play, lane } = this.yourCall();
     // off the net first: until you are near your run's start, the run is planned from there, not from
@@ -479,7 +486,7 @@ export class MiniRally extends Mode {
   private setMeets(from: V3, t: number, at: V3, apex: number, key: unknown): AttackTarget {
     const contact = new THREE.Vector3(at.x, at.y, at.z);
     const arc = solveApex(from, contact, apex, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
-    return { kind: 'point', contact, tc: t + arc.T, key };
+    return { kind: 'point', contact, tc: t + arc.T, key, behind: this.takeoffBehind };
   }
 
   /** the set the run-up guide times off our pass (`key`), whatever you are doing: your quick, your call, or the high ball off a pass called HIGH! Null: none can come */

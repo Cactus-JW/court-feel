@@ -14,7 +14,7 @@ import type { Hud } from './hud';
 import { SET_PLAYS, type SetPlay } from '../game/plays';
 import { SET_PICKS, type SetPick } from '../game/setterCalls';
 import { callCss } from '../game/callRuns';
-import type { RouteView } from '../game/routes';
+import { routeKey, type RouteView } from '../game/routes';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, html = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -745,12 +745,15 @@ export class TouchControls {
     const picks = g.tutorial.active ? null : (g.mode?.setterPicks?.() ?? null);
     // (a match: your routes change with your place in the rotation, and your own serve has its chips)
     const serving = !!g.mode?.userServing?.();
-    const routes = g.modeId === 'match' ? (g.routeView()?.plays ?? null) : null;
-    const turn = g.modeId === 'match' ? `:${serving ? 'serve' : ''}:${routes?.map((p) => p.short).join(',') ?? ''}` : '';
+    // (the Spike Drill's change with ROW)
+    const placed = g.modeId === 'match' || g.modeId === 'spike';
+    const view = placed ? g.routeView() : null;
+    const routes = view?.plays ?? null;
+    const turn = placed ? `:${serving ? 'serve' : ''}:${view?.row ?? ''}:${routes?.map((p) => p.short).join(',') ?? ''}` : '';
     const key = `${g.modeId}:${g.position}:${g.tutorial.active ? 'tut' : ''}:${picks?.join(',') ?? ''}${turn}`;
     if (key !== this.chipsFor) {
       this.chipsFor = key;
-      this.buildChips(serving ? null : picks, serving, routes);
+      this.buildChips(serving ? null : picks, serving, routes, !!view?.row);
     }
     this.drawCalls();
   }
@@ -777,7 +780,7 @@ export class TouchControls {
       } else if (c.route !== undefined && routes) {
         html = `<em class="solo">${esc(html)}</em>`;
         on = routes.on === c.route;
-        color = callCss(routes.position);
+        color = callCss(routeKey(routes));
       }
       if (html !== c.html) {
         c.html = html;
@@ -802,7 +805,7 @@ export class TouchControls {
     ring.classList.toggle('full', frac >= 0.99);
   }
 
-  private buildChips(picks: readonly SetPick[] | null, serving = false, routes: readonly SetPlay[] | null = null): void {
+  private buildChips(picks: readonly SetPick[] | null, serving = false, routes: readonly SetPlay[] | null = null, rows = false): void {
     const g = this.g;
     for (const id of ['feed', 'auto', 'vsblock', 'play', 'row', 'help', 'd1', 'd2', 'd3', 'd4', 'd5'] as PadButton[])
       this.buttons.delete(id);
@@ -831,12 +834,14 @@ export class TouchControls {
     }
     // your route as a hitter: a chip per route, by its call (1-5); ROUTES opens the route panel
     const calls =
-      g.modeId === 'match'
+      g.modeId === 'match' || g.modeId === 'spike'
         ? !setter && !serving && routes
-        : !setter && !g.tutorial.active && (g.modeId === 'spike' || g.modeId === 'rally') && SET_PLAYS[g.position];
+        : !setter && g.modeId === 'rally' && SET_PLAYS[g.position];
     if (calls) {
       calls.forEach((p, i) => this.callChips.push({ e: chip(`d${i + 1}` as PadButton, p.short.toUpperCase()), route: i, html: '' }));
       chip('play', 'ROUTES');
+      // the Spike Drill: your other row (an outside or an opposite)
+      if (rows) chip('row', 'ROW');
     }
     this.labels = setter ? SETTER_KEY_LABELS : calls ? HITTER_KEY_LABELS : TOUCH_KEY_LABELS;
     if (this.enabled) this.g.hud.keyLabels = this.labels;

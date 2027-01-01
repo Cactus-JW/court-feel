@@ -114,7 +114,7 @@ export function planFromStart(
     if (tc < 0) return null;
     const contact = new THREE.Vector3();
     ball.posAt(tc, contact);
-    to = { kind: 'point', contact, tc, key: to.key };
+    to = { kind: 'point', contact, tc, key: to.key, behind: to.behind };
   }
   const since = (to.kind === 'quick' ? to.tTakeoff : to.tc) - RUN_RINGS.lead;
   const plan = planFor(a, to, since, pred, false);
