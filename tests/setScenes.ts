@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BALL, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
-import { FINGERS, THUMB_JOINT, thumbPath } from '../src/character/hand';
+import { FINGER_END, FINGERS, THUMB_END, thumbPath } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
 import { dirFromYaw, rightFromYaw, wrapAngle } from '../src/core/mathx';
 import { HANDS_FWD, HANDS_UP } from '../src/game/setJump';
@@ -149,12 +149,12 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
     const tips = (side: 'L' | 'R'): Tips => {
       const H = a.height;
       const out = {} as Tips;
-      // each finger ends half its length past its middle joint (hand.ts)
-      for (const fi of FINGERS) out[fi.name] = B[`${fi.name}Tip${side}`].localToWorld(new THREE.Vector3(0, -0.5 * fi.len * H, 0));
+      // (past its end joint: hand.ts)
+      for (const fi of FINGERS) out[fi.name] = B[`${fi.name}End${side}`].localToWorld(new THREE.Vector3(0, -(1 - FINGER_END) * fi.len * H, 0));
       const tp = thumbPath(side === 'R' ? 1 : -1);
       const e = tp[tp.length - 1].p;
-      const j = tp[THUMB_JOINT].p;
-      out.thumb = B[`thumbTip${side}`].localToWorld(new THREE.Vector3((e[0] - j[0]) * H, (e[1] - j[1]) * H, (e[2] - j[2]) * H));
+      const j = tp[THUMB_END].p;
+      out.thumb = B[`thumbEnd${side}`].localToWorld(new THREE.Vector3((e[0] - j[0]) * H, (e[1] - j[1]) * H, (e[2] - j[2]) * H));
       return out;
     };
     const pose: number[] = [];

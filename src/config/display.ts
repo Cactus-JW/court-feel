@@ -486,11 +486,11 @@ export const CHARACTER = {
     firm: { knuckle: 0.04, mid: 0.06, spread: 0.2, cup: 0, thumbOut: 0.2, thumbCurl: 0.05 },
     onBall: { knuckle: 0.59, mid: 0.25, spread: 0.2, cup: 0.11, thumbOut: 0.5, thumbCurl: 0.3 },
     passFist: { knuckle: 1.5, mid: 1.9, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.1 },
-    passWrap: { knuckle: 1.1, mid: 1.0, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.3 },
+    passWrap: { knuckle: 1.05, mid: 1.03, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.3 },
     set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
-    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0 },
+    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0.2 },
     serve: { knuckle: 0.02, mid: 0.06, spread: 0.55, cup: 0, thumbOut: 0.9, thumbCurl: 0 },
     serveBall: { knuckle: 0.32, mid: 0.16, spread: 0.55, cup: 0.06, thumbOut: 0.9, thumbCurl: 0.1 },
     /**
@@ -499,6 +499,18 @@ export const CHARACTER = {
      */
     oneHand: { knuckle: 0.65, mid: 0.95, spread: 0.5, cup: 0.15, thumbOut: 0.7, thumbCurl: 0.45 },
     rate: 18,
+    /**
+     * A hand at rest: each finger hangs this much (rad) more curled than the one before it, from the index to the little one.
+     * On a set's ball each finger finds it: from where the shape above has it, it bends on or gives until the pad (`padAt` of its length,
+     * `pad` of its thickness deep: a fingertip flattens) lies on the ball, between `least` and `most` rad over its
+     * three joints together, shared `share` between them; the last two go no more than `back` rad back past straight (a fingertip pressed
+     * on a ball bends back a little). Looked for in steps of `step`. A palm this near the ball (m: all of it, none) has its fingers on it.
+     */
+    cascade: 0.11,
+    padAt: 0.95,
+    pad: 0.8,
+    give: { least: -0.9, most: 1.5, step: 0.15, share: [0.45, 0.35, 0.2] as const, back: 0.14 },
+    touch: [0.035, 0.1] as const,
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
   reachTilt: 0.36,
@@ -624,6 +636,8 @@ export const CHARACTER = {
      * fingers of the two crossed in front of the mouth. In a dump the hand that plays it starts up `reach` (s) before the ball.
      */
     ready: { from: 0.75, by: 0.3, rate: 7, open: 9, reach: 0.22 },
+    /** how much of a hand's turn about the arm is the forearm's (the two bones in it cross: pronation), the rest the wrist's. By eye */
+    pronate: 0.75,
     /**
      * Where the palms sit on the ball, in the body frame (out towards the hand's own side, up, forward)
      * from the ball's centre, and the way the fingers lie (`fingers`, laid flat on the ball from there):
@@ -1191,12 +1205,12 @@ export const CHARACTER = {
      */
     clasp: {
       time: 0.12,
-      gap: 0.032,
+      gap: 0.0344,
       ahead: 0.012,
       thumbsDown: 0.2,
       reach: 0.99,
-      fistThumb: { in: 0.3, rise: 0.4 },
-      wrapThumb: { in: 0.7, rise: 0.7 },
+      fistThumb: { in: 0.45, rise: 0.6 },
+      wrapThumb: { in: 0.7, rise: 0.78 },
     },
   },
   /**

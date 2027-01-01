@@ -12,9 +12,10 @@ import { SETTER_TARGET } from '../game/plays';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { pastTheNet } from '../game/netLimits';
 import type { BallPredictor } from '../physics/predict';
-import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
+import { CURL, DIGITS, FINGER_END, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath } from './hand';
 import { atArms, comesAt, fromHands } from '../game/digForm';
 import { passHeight } from '../game/firstTouch';
+import { dimsFor } from '../game/proportions';
 import { fallKnee, fallTime, handWrist, highMeet, toFloor, wingArm } from './digMotion';
 import { handSpot, type Lunge } from '../game/pancake';
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
@@ -208,7 +209,7 @@ export class AthleteView {
   private H: number;
   private arms: [ArmState, ArmState];
   private feet: [FootState, FootState];
-  /** per hand (left, right): each finger's base and tip bone, then the thumb's */
+  /** per hand (left, right): each finger's three bones, base first, then the thumb's */
   private digits: [THREE.Bone[], THREE.Bone[]];
   private gaitPhase = 0;
   private gaitW = 0;
@@ -500,7 +501,8 @@ export class AthleteView {
       quiet: false,
     });
     this.feet = [mkFoot(), mkFoot()];
-    const digitsOf = (L: 'L' | 'R') => DIGITS.flatMap((d) => [this.rig.bones[`${d}${L}`], this.rig.bones[`${d}Tip${L}`]]);
+    const digitsOf = (L: 'L' | 'R') =>
+      DIGITS.flatMap((d) => [this.rig.bones[`${d}${L}`], this.rig.bones[`${d}Tip${L}`], this.rig.bones[`${d}End${L}`]]);
     this.digits = [digitsOf('L'), digitsOf('R')];
   }
 
@@ -3115,23 +3117,34 @@ export class AthleteView {
       }
       // the hand's thin axis (local x) is the palm normal: +x = -palm for the right hand
       orientBone(hand, fore, _f2.multiplyScalar(-s), 1);
-      if (this.turnW > 0.01) this.turnForearm(lower, hand, this.turnW);
+      // (up to a ball overhead too: the palms turn out with the forearms, the wrist does not wring)
+      const turns = Math.max(this.turnW, this.firstBall ? 0 : Math.max(this.openUp, this.sm.w) * CHARACTER.set.pronate);
+      if (turns > 0.01) this.turnForearm(lower, hand, turns);
       if (clasp > 0 && hitting) hand.getWorldPosition(this.claspWrist);
       // fingers: loosely curled at rest, spread and laid round the ball on it, closed for a pass.
-      // They curl together at the knuckle line, then each fans out and bends at its own middle joint.
+      // They curl together at the knuckle line, then each fans out and bends at its own middle and end joint.
       const sh = arm.shape;
       const fingers = B[`fingers${L}` as BoneName];
       fingers.rotation.set(0, 0, -s * sh.knuckle);
       const dg = this.digits[i];
+      const ball = this.onFingers(i, hand);
       for (let k = 0; k < FINGERS.length; k++) {
-        const outer = Math.abs(FINGERS[k].fan) * sh.cup;
-        dg[k * 2].rotation.set(sh.spread * FINGERS[k].fan, 0, -s * outer);
-        dg[k * 2 + 1].rotation.set(0, 0, -s * (sh.mid - outer));
+        const fan = FINGERS[k].fan;
+        const outer = Math.abs(fan) * sh.cup;
+        // (at rest each finger hangs a little more curled than the one before it; spread or in a fist they are as they are put)
+        const loose = CHARACTER.hand.cascade * (k - 1) * clamp01(1 - sh.spread / 0.2) * clamp01(1.4 - sh.mid);
+        const out = sh.spread * fan;
+        const at = outer + loose * 0.5;
+        const curl = sh.mid - outer + loose;
+        // (on a ball each one goes on, or gives, until its pad lies on it)
+        const give = ball > 0 ? ball * this.fingerGive(k, s, sh.knuckle, out, at, curl) : 0;
+        poseFinger(dg, k * 3, s, out, at, curl, give);
       }
       // the thumb opens away from the fingers (about the palm's normal) and bends in towards the palm
-      const th = dg[FINGERS.length * 2];
+      const th = dg[FINGERS.length * 3];
       th.rotation.set(sh.thumbOut, s * sh.thumbCurl * 0.5, 0);
-      dg[FINGERS.length * 2 + 1].rotation.set(0, s * sh.thumbCurl, -s * sh.thumbCurl * 0.5);
+      dg[FINGERS.length * 3 + 1].rotation.set(0, s * sh.thumbCurl * 0.6, -s * sh.thumbCurl * 0.3);
+      dg[FINGERS.length * 3 + 2].rotation.set(0, s * sh.thumbCurl * 0.5, -s * sh.thumbCurl * 0.25);
       fingers.updateMatrixWorld(true);
       th.updateMatrixWorld(true);
       if (clasp > 0) this.claspThumb(i, s, hitting, clasp);
@@ -3347,6 +3360,53 @@ export class AthleteView {
     setWorldQuat(clav, _cq2.multiply(_cq3));
   }
 
+  /** the ball's centre in the frame of the hand that is on it (`onFingers`) */
+  private readonly ballAt = v3();
+  /**
+   * 0..1 how much a set's ball is on the fingers of hand `i` (`hand`, as it is posed), its centre into `ballAt`: a palm within
+   * `CHARACTER.hand.touch` of the ball has its fingers going for it
+   */
+  private onFingers(i: number, hand: THREE.Bone): number {
+    const b = this.athlete.ballPos;
+    const sm = this.sm;
+    if (!sm.on || !b || (sm.act?.oneHand && this.setFree[i])) return 0;
+    const at = hand.worldToLocal(this.ballAt.copy(b)).multiplyScalar(1 / this.H);
+    const s = i === 0 ? -1 : 1;
+    // (on the palm's side of the hand, over its fingers)
+    const d = this.rig.dims;
+    const gap = Math.hypot(at.x, at.y + d.palm / this.H, at.z) * this.H - BALL.radius - d.palmThick;
+    const [all, none] = CHARACTER.hand.touch;
+    return at.x * s < 0 ? 1 - smoothstep(all, none, gap) : 0;
+  }
+
+  /**
+   * How much further (rad; < 0: less) finger `k` bends to lay its pad on the ball at `ballAt`: the whole finger, a share at each
+   * joint (`CHARACTER.hand.give`), from where its hand's shape has it; or as near to the ball as it gets
+   */
+  private fingerGive(k: number, s: number, knuckle: number, out: number, at: number, curl: number): number {
+    const G = CHARACTER.hand.give;
+    const room = BALL.radius / this.H + FINGERS[k].r * CHARACTER.hand.pad;
+    const far = (g: number) => fingerPad(k, s, knuckle, out, at, curl, g).distanceTo(this.ballAt) - room;
+    // (from straight to bent, the first bend that gets it there; out of reach, the one that gets it nearest)
+    let hi: number = G.least;
+    let gap = far(hi);
+    if (gap <= 0) return hi;
+    let [near, best] = [gap, hi];
+    while (gap > 0 && hi < G.most) {
+      hi += G.step;
+      gap = far(hi);
+      if (gap < near) [near, best] = [gap, hi];
+    }
+    if (gap > 0) return best;
+    let lo = hi - G.step;
+    for (let n = 0; n < 6; n++) {
+      const mid = (lo + hi) / 2;
+      if (far(mid) > 0) lo = mid;
+      else hi = mid;
+    }
+    return hi;
+  }
+
   /**
    * A thumb in the passing clasp, laid on top of the fist beside the other one: its first bone goes
    * in towards the other hand and up over the fist (`CHARACTER.pass.clasp`), the tip runs along the
@@ -3356,8 +3416,9 @@ export class AthleteView {
   private claspThumb(i: number, s: number, fist: boolean, w: number): void {
     const T = fist ? CHARACTER.pass.clasp.fistThumb : CHARACTER.pass.clasp.wrapThumb;
     const dg = this.digits[i];
-    const th = dg[FINGERS.length * 2];
-    const tip = dg[FINGERS.length * 2 + 1];
+    const th = dg[FINGERS.length * 3];
+    const tip = dg[FINGERS.length * 3 + 1];
+    dg[FINGERS.length * 3 + 2].quaternion.slerp(_cq1.identity(), w);
     const tp = thumbPath(s);
     const f = this.claspFore;
     // the clasp's frame: along the platform, across towards the other hand, and up over the top of it
@@ -4586,6 +4647,45 @@ export class AthleteView {
     this.eyePos.y += 0.046 * this.H;
   }
 }
+
+/** a finger's three joints: fanned `out` and bent `at` its knuckle, `curl`ed past it, `give` (rad) more over the whole of it to lie on a ball */
+function poseFinger(dg: THREE.Bone[], j: number, s: number, out: number, at: number, curl: number, give: number): void {
+  const [a, b, c] = fingerBends(at, curl, give);
+  dg[j].rotation.set(out, 0, -s * a);
+  dg[j + 1].rotation.set(0, 0, -s * b);
+  dg[j + 2].rotation.set(0, 0, -s * c);
+}
+
+const _bends: [number, number, number] = [0, 0, 0];
+/** how far (rad) the knuckle, the middle and the end joint bend. The last two hardly go back past straight */
+function fingerBends(at: number, curl: number, give: number): [number, number, number] {
+  const G = CHARACTER.hand.give;
+  _bends[0] = at + G.share[0] * give;
+  _bends[1] = Math.max(-G.back, CURL.middle * curl + G.share[1] * give);
+  _bends[2] = Math.max(-G.back, CURL.end * curl + G.share[2] * give);
+  return _bends;
+}
+
+const _pad = v3();
+const _padE = new THREE.Euler();
+/** where the middle of finger `k`'s pad is, in its hand's own frame (shares of the height), bent as `poseFinger` does on a hand curled `knuckle` at its knuckle line */
+function fingerPad(k: number, s: number, knuckle: number, out: number, at: number, curl: number, give: number): V {
+  const f = FINGERS[k];
+  const [a, b, c] = fingerBends(at, curl, give);
+  // (from the pad back to the wrist, a joint at a time: the last three turn about the same axis)
+  _pad.set(0, -f.len * (CHARACTER.hand.padAt - FINGER_END), 0).applyAxisAngle(_zAxis, -s * c);
+  _pad.y -= f.len * (FINGER_END - FINGER_JOINT);
+  _pad.applyAxisAngle(_zAxis, -s * b);
+  _pad.y += FINGER_ROOT - f.len * FINGER_JOINT;
+  _pad.applyEuler(_padE.set(out, 0, -s * a));
+  _pad.z += f.z;
+  _pad.applyAxisAngle(_zAxis, -s * knuckle);
+  _pad.y -= KNUCKLE;
+  return _pad;
+}
+const _zAxis = v3(0, 0, 1);
+/** from the wrist to the knuckle line, as a share of the height */
+const KNUCKLE = dimsFor(1).knuckle;
 
 type HandShape = { knuckle: number; mid: number; spread: number; cup: number; thumbOut: number; thumbCurl: number };
 const SH = CHARACTER.hand;

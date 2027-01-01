@@ -13,6 +13,9 @@ import { DT, scene } from './scene';
 // run the last two steps are right, left ("attack the ball with your right foot", "by the time the left foot closes ... the hands are
 // already in position", Marco Meoni), and both are down before the touch. Nobody steps on it.
 
+const POS = new THREE.Vector3();
+const VEL = new THREE.Vector3();
+
 interface Foot {
   stepping: boolean;
   plant: THREE.Vector3;
@@ -46,8 +49,8 @@ function run(from: { x: number; z: number }, at: { x: number; z: number }, o: { 
   const draw = () => {
     const { sim } = s;
     a.interpolate(1);
-    a.ballPos = sim.ball.active ? sim.ball.pos : null;
-    a.ballVel = sim.ball.active ? sim.ball.state.v : null;
+    a.ballPos = sim.ball.active ? POS.copy(sim.ball.pos) : null;
+    a.ballVel = sim.ball.active ? VEL.copy(sim.ball.state.v) : null;
     v.flight = sim.ball.active ? sim.ball.ensurePrediction(sim.env) : null;
     sim.contact.handsPoint(a, zone);
     if (sim.ball.active) a.lookAt.copy(sim.ball.pos);
