@@ -307,6 +307,8 @@ export const SETTER_DRILL = {
  * - `slack` (142263c, 2026-11-02).
  */
 export const RECEIVE_DRILL = {
+  /** one server serves this many balls, then the next one's turn comes (`ServeCue.turn`: only how they serve looks different) */
+  serverTurn: 3,
   cast: {
     spot: {
       OH: { x: -2.4, z: 6.4 },
@@ -321,7 +323,12 @@ export const RECEIVE_DRILL = {
   },
   target: { y: 2.35, apex: 4, ring: 0x7dff9b, ringSize: 1.8, haloTurn: 1.2 },
   rate: { three: 0.9, two: 1.9, playable: { side: 5.5, past: 0.2, deep: 9.5 } },
-  attack: { spreadX: 0.9, spreadZ: 0.8, tipChance: 0.05, skill: 0.85 },
+  /**
+   * `tip`: one of those goes `across` of the way out to you along the net, but no more than `reach` m from the hitter
+   * (further takes a tip over `AI.softShot.lob` s, and they would swing instead), and down this deep (m). With you more than
+   * `run` m from the deepest of those they hit it instead: you could not get there. A roll shot is as in play.
+   */
+  attack: { spreadX: 0.9, spreadZ: 0.8, tipChance: 0.05, skill: 0.85, tip: { across: 0.5, reach: 3.2, run: 4.3, deep: [1.5, 3] as const } },
   feed: { attackEvery: 3, spreadX: 1, spreadZ: 0.9, serveFrom: 3 },
   timing: { intro: 1.2, toss: 0.6, arm: 0.4, liveMax: 11, rest: 2, result: 2.4 },
   points: [0, 20, 60, 100],
@@ -354,6 +361,8 @@ export const RECEIVE_DRILL = {
  *   their floor is drawn for hands reaching `handsAboveNet` m over the tape.
  * - `feed.setterApexAbove`: as the setter you attack the coach's toss, which tops out this much
  *   higher than a set to that lane would.
+ * - `tight`: with tight sets on (key T), how far (m) off the net's plane every set is aimed: a ball
+ *   to tip over the hands or to joust (`CONTACT.joust.net`), the setter's own miss on top.
  * - `guide`: a set that tops out less than `fastSetApex` m over your contact needs the run to
  *   start before the set, so its run is planned from the pass (729d7bb, 2026-11-02, with the set
  *   calls). A run that ends further than `RUN_RINGS.miss` m from the spot is timed from its start
@@ -406,6 +415,7 @@ export const SPIKE_DRILL = {
     handsAboveNet: 0.35,
   },
   feed: { setterApexAbove: 0.6 },
+  tight: 0.08,
   guide: { fastSetApex: 1 },
   timing: { intro: 1.2, lessonIntro: 0.45, toss: 0.35, release: 0.62, liveMax: 7, result: 1.9 },
   points: { perfect: 100, good: 60, other: 30, tooled: 50, speedOver: 70, kill: 50, onTarget: 100 },
@@ -561,7 +571,7 @@ export type BestOf = (typeof BEST_OF)[number];
  *   tossed from: `x` is where along the line (2.5 m to the left of the middle, where the Mini
  *   Rally's server has always served from: their own number, and a server may serve from anywhere
  *   along the line, FIVB 12.4.3), `z` where a standing float starts (the end line at 9 m and
- *   `SERVE.float.back` behind it). A server with a jump serve in mind waits `AI.serve.jumpBack`
+ *   `SERVE.float.back` behind it). A server with a jump serve in mind waits a run-up (`serveRoom`)
  *   behind the line instead (`Match.planServe`). It stood on its place in the court (2.6, 6) and
  *   went back after the whistle: "Players serving start in their base position and then run back,
  *   which looks odd" (play-test of #183, issue #186). The other five of the serving team have no

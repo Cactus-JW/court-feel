@@ -352,6 +352,23 @@ describe('the Spike Drill from the back row', () => {
     expect(banners(g)).toEqual([]);
   });
 
+  it('sets on top of the net are for the front row: from the back row T says so, and the pipe and the D stay where they are', () => {
+    for (const pos of ['OH', 'OPP'] as const) {
+      const lane = (g: ReturnType<typeof drill>) => (g.mode as unknown as { lane: { z: number } }).lane.z;
+      const own = lane(drill(pos, 6));
+      // asked for in the back row, and carried there from the front row with G
+      const asked = drill(pos, 6, ['KeyT']);
+      expect(asked.mode.tight).toBe(false);
+      expect(asked.said.at(-1)).toMatch(/front row only/i);
+      const carried = drill(pos, undefined, ['KeyT']);
+      expect(lane(carried)).toBe(SPIKE_DRILL.tight);
+      carried.press('KeyG');
+      expect(lane(carried)).toBe(own);
+      carried.press('KeyG');
+      expect(lane(carried)).toBe(SPIKE_DRILL.tight);
+    }
+  });
+
   it('G does nothing for a middle or a setter, and says why', () => {
     for (const pos of ['MB', 'S'] as const) {
       const g = drill(pos);
@@ -445,6 +462,24 @@ describe('what a rep of the Spike Drill scores', () => {
     over(g);
     expect(banners(g)).toEqual([`banner TOOLED  +${P.perfect + P.tooled} neutral`]);
     expect(g.mode.score).toBe(P.perfect + P.tooled);
+  });
+
+  it('a joust you win scores when it lands in, and nothing when you push it out', () => {
+    for (const [v, says, scores] of [
+      [DOWN, 'JOUST WON', true],
+      [LONG, 'OUT', false],
+    ] as const) {
+      const g = swingAt('OH', undefined, v);
+      // (`ContactSystem.release`: a ball that goes over to them was last yours)
+      const { sim } = g;
+      sim.ball.lastTouch = { athlete: g.host.me, kind: 'block', t: sim.simTime, side: 1, joust: true };
+      sim.judge.arm(sim.ball);
+      // (off the target zone, which has a label of its own)
+      (g.mode as unknown as { zone: object }).zone = { name: '', x0: 9, x1: 9, z0: 9, z1: 9 };
+      over(g);
+      expect(banners(g).at(-1)).toContain(says);
+      expect(g.mode.score > 0, says).toBe(scores);
+    }
   });
 
   it('a rep that runs out of time with your ball uncalled has won nothing, and scores nothing', () => {
