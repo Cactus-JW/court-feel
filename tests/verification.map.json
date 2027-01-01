@@ -45,7 +45,6 @@
         "spike_OH_at6_call2",
         "spike_OPP_at1",
         "spike_OPP_at1_call2",
-        "spike_OPP_at1_call3",
         "keys"
       ],
       "skill": ["spike-drill"],
@@ -142,7 +141,7 @@
     "spike/OPP": {
       "unit": ["spikePlaces"],
       "trace": ["spike/OPP/sloppy", "spike/OPP/good/at 1"],
-      "e2e": ["spike_OPP", "spike_OPP_call2", "spike_OPP_call3", "spike_OPP_at1", "spike_OPP_at1_call2", "spike_OPP_at1_call3"],
+      "e2e": ["spike_OPP", "spike_OPP_call2", "spike_OPP_call3", "spike_OPP_at1", "spike_OPP_at1_call2"],
       "note": "Read from a recording of the trace (main at 8b4c78e), the player's own athlete touches the ball 8 times in spike/OPP/sloppy (8 spikes)."
     },
     "spike/MB": {

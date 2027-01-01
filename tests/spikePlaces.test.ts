@@ -22,8 +22,8 @@ describe('the places of the Spike Drill', () => {
     }
   });
 
-  it('the back-row opposite hits the D, the fast D or the high D, from any of the three back-row places', () => {
-    for (const at of [1, 5, 6]) expect(shorts('OPP', at), `at ${at}`).toEqual(['D', 'Fast D', 'High D']);
+  it('the back-row opposite hits the D or the fast D, from any of the three back-row places', () => {
+    for (const at of [1, 5, 6]) expect(shorts('OPP', at), `at ${at}`).toEqual(['D', 'Fast D']);
   });
 
   it('in the front row each hits from their own pin, but with the setter at 1 from the other one', () => {
@@ -140,10 +140,10 @@ describe('the Spike Drill from the back row', () => {
     expect(p.x).toBeLessThan(COURT.halfWidth);
   });
 
-  it('the three D balls go to one spot, on three clocks: the fast one is there in 0.75 to 1.1 s, as on film, and the high one takes longest', () => {
+  it('the D and the fast D go to one spot, on two clocks: the fast one is there in 0.75 to 1.1 s, as on film', () => {
     // London 2012: of 14 back-row sets to the right that could be timed, 8 were hit 0.75 to 1.1 s
     // after the setter's touch and 6 were high balls (`D_FAST`)
-    const met = [0, 1, 2].map((i) => {
+    const met = [0, 1].map((i) => {
       const g = drill('OPP', 1, [`Digit${i + 1}`]);
       const start = g.host.me.pos.clone();
       expect(inFlight(g)).toBe(true);
@@ -153,17 +153,14 @@ describe('the Spike Drill from the back row', () => {
       pred.posAt(t, p);
       return { T: t - g.sim.simTime, p, start };
     });
-    const [d, fast, high] = met;
+    const [d, fast] = met;
     expect(fast.T).toBeGreaterThan(0.75);
     expect(fast.T).toBeLessThan(1.1);
     expect(d.T - fast.T).toBeGreaterThan(0.25);
-    expect(high.T - d.T).toBeGreaterThan(0.2);
-    for (const m of [fast, high]) {
-      expect(m.p.x).toBeCloseTo(d.p.x, 0);
-      expect(m.p.z).toBeCloseTo(d.p.z, 0);
-      // (the start of the run gives nothing away either)
-      expect(m.start.distanceTo(d.start)).toBeLessThan(0.05);
-    }
+    expect(fast.p.x).toBeCloseTo(d.p.x, 0);
+    expect(fast.p.z).toBeCloseTo(d.p.z, 0);
+    // (the start of the run gives nothing away either)
+    expect(fast.start.distanceTo(d.start)).toBeLessThan(0.05);
   });
 
   it('the run to a fast D has begun before the setter lets go of it; to a D it has not', () => {
@@ -178,33 +175,21 @@ describe('the Spike Drill from the back row', () => {
     expect(goes(1)).toBeGreaterThan(0);
   });
 
-  it('a high D comes with two blockers up, until you press B: then the block is what you chose, on every route', () => {
-    const g = drill('OPP', 1);
-    const blockers = () => g.mode.blockLevel;
-    expect(blockers()).toBe(0);
-    g.press('Digit3');
-    expect(blockers()).toBe(2);
-    expect(g.sim.athletes.filter((a) => a.side === -1 && Math.abs(a.pos.z) < 2)).toHaveLength(2);
-    g.press('Digit1');
-    expect(blockers()).toBe(0);
-    g.press('Digit3');
-    g.press('KeyB');
-    expect(blockers()).toBe(0);
-    g.press('Digit1');
-    g.press('Digit3');
-    expect(blockers()).toBe(0);
-    g.press('KeyB');
-    g.press('Digit1');
-    expect(blockers()).toBe(1);
-  });
-
-  it('a high D called after the toss is for the next ball, and so are its blockers', () => {
-    const g = drill('OPP', 1);
-    expect(inFlight(g)).toBe(true);
-    g.press('Digit3');
-    expect(g.mode.blockLevel).toBe(0);
-    expect(g.until(20, () => !g.sim.ball.active)).toBe(true);
-    expect(g.mode.blockLevel).toBe(2);
+  it('the block is off until you press B, and then what you chose, whatever you hit and wherever from', () => {
+    for (const pos of ['OH', 'MB', 'OPP'] as const)
+      for (const at of COURT_POSITIONS) {
+        const place = spikePlace(pos, at);
+        if (!place?.plays) continue;
+        const g = drill(pos, at);
+        const routes = place.plays.map((_, i) => `Digit${i + 1}`);
+        for (const level of [0, 1, 2, 0]) {
+          for (const key of routes) {
+            g.press(key);
+            expect(g.mode.blockLevel, `${pos} ${at} ${key}`).toBe(level);
+          }
+          g.press('KeyB');
+        }
+      }
   });
 
   it('the coach is in nobody’s way: clear of your run-up, and never between you and the setter, whatever place you hit from', () => {
@@ -283,7 +268,7 @@ describe('the Spike Drill from the back row', () => {
   it('every back-row run is timed to leave the floor clear of the line, as the AI’s is', () => {
     for (const [pos, n] of [
       ['OH', 4],
-      ['OPP', 3],
+      ['OPP', 2],
     ] as const)
       for (let i = 0; i < n; i++) {
         const g = drill(pos, 6, [`Digit${i + 1}`]);
@@ -343,7 +328,7 @@ describe('the Spike Drill from the back row', () => {
     const g = drill('OPP');
     expect(g.mode.routes()).toMatchObject({ row: 'front', position: 'OPP' });
     g.press('KeyG');
-    expect(g.mode.routes()!.plays.map((p) => p.short)).toEqual(['D', 'Fast D', 'High D']);
+    expect(g.mode.routes()!.plays.map((p) => p.short)).toEqual(['D', 'Fast D']);
     // (nothing picked: today's D)
     expect(g.mode.routes()!.on).toBe(0);
     expect(g.mode.routes()).toMatchObject({ row: 'back' });

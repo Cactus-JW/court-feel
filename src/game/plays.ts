@@ -289,31 +289,17 @@ export const D_FAST: SetPlay = {
 };
 
 /**
- * The high D: the ball a setter in trouble puts up to the right pin, called for on purpose. As high
- * as a HIGH! D from `CONTACT.highSet.deep` m off the net, about 1.5 s in the air: easy to time, and
- * the block is there first. Off a pass that is called HIGH! every D is that ball, by how far off the
- * net it is set, so this one is not put up higher again (`TeamAI.pickSet`).
+ * The back-row opposite's routes (keys 1 and 2; the setter's key 3 steps through them). The first is
+ * the one you have when you have called nothing, and that is the D. The fast one is then on 2, where
+ * the front-row opposite's fast back is.
  *
- * The 6 high ones on film were met on the sideline (0.0 m), 0.3 m further out than the fast ones.
- * Not copied: the readings are good to 0.3 m each, a ball aimed at the sideline is outside it as often
- * as inside when it misses, and with one spot and one run for all three the run gives nothing away.
+ * Turned down: a High D as a third (built, seen by the owner and dropped, 2027-01-01). It was the D's
+ * spot and the D's run with about a quarter of a second more in the air, too little to tell the two
+ * apart: the D is high enough, and a higher one comes by itself off a pass called HIGH!
+ * (`TeamAI.pickSet`). It also came with two blockers in the Spike Drill. The block there is the
+ * player's to put up (B), whatever the set.
  */
-export const D_HIGH: SetPlay = {
-  name: 'High D (up high, right)',
-  short: 'High D',
-  lane: {
-    ...D_PLAY.lane,
-    apexAbove: D_PLAY.lane.apexAbove + CONTACT.highSet.up + CONTACT.highSet.perM * (CONTACT.highSet.deep - CONTACT.highSet.near),
-    label: 'Back-row high D',
-  },
-};
-
-/**
- * The back-row opposite's routes (keys 1 to 3; the setter's key 3 steps through them). Not from the
- * slowest as in `SETTER_PLAYS`: the first is the one you have when you have called nothing, and that
- * stays the D. The fast one is then on 2, where the front-row opposite's fast back is.
- */
-export const D_PLAYS: readonly SetPlay[] = [D_PLAY, D_FAST, D_HIGH];
+export const D_PLAYS: readonly SetPlay[] = [D_PLAY, D_FAST];
 
 /** one of the first calls (BASE_CALLS) by its short name */
 const own = (pos: 'OH' | 'MB' | 'OPP', short: string): SetPlay => BASE_CALLS[pos].find((p) => p.short === short)!;

@@ -613,7 +613,6 @@ describe('the match: your run (the approach assist and the run-up guide) goes by
     expect(balls[0].at).toBeCloseTo(D_PLAY.lane.x, 6);
     expect(balls[0].apex).toBeGreaterThan(attackHeight(g.host.me) + D_PLAY.lane.apexAbove);
     expect(balls[1]).toEqual(balls[0]);
-    expect(balls[2]).toEqual(balls[0]);
   });
 
   it("blocked and covered as the back-row opposite, your next ball is still the D: the high ball of the cover is the front-row pin hitter's", () => {

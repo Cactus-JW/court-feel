@@ -1,18 +1,7 @@
 import { PLAYBOOK } from '../config';
 import { COMBOS, type Combo } from './combos';
 import { semiPlay } from './semiSystem';
-import {
-  D_HIGH,
-  D_PLAY,
-  D_PLAYS,
-  isQuick,
-  LANES,
-  needsGoodPass,
-  SETTER_PLAYS,
-  SETTER_TARGET,
-  type AttackLane,
-  type SetPlay,
-} from './plays';
+import { D_PLAY, D_PLAYS, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_TARGET, type AttackLane, type SetPlay } from './plays';
 
 /** the hitters a setter can pick, in key order: 1 outside, 2 middle, 3 opposite, 4 pipe */
 export type SetterKey = 'OH' | 'MB' | 'OPP' | 'PIPE';
@@ -68,7 +57,7 @@ export function clashes(calls: Record<SetterKey, string>): boolean {
  *   asks that hitter for their fast set all the same (a middle has no high ball, so picking
  *   them is the ask). They have to hear it in time (`canAsk`), and once they run it stays asked.
  * - Front row (`frontRow`): the opposite is in the back row and hits the D (D_PLAYS: 3 again steps
- *   through its three, and their call at the net waits for the next time they are there), and 5 picks the
+ *   through them, and their call at the net waits for the next time they are there), and 5 picks the
  *   dump (again: short or deep). A back-row setter may not attack the ball above the net.
  */
 export class SetterCalls {
@@ -272,11 +261,10 @@ export class SetterCalls {
     return this.plays(k)[this.callOf(k)];
   }
 
-  /** where a hitter's high ball goes (out of system, or asked for one: a back-row opposite's is the high D, and out of system the D put up as high as the pass needs) */
+  /** where a hitter's high ball goes (out of system, or asked for one) */
   highLane(k: SetterKey): AttackLane {
     if (k === 'PIPE') return LANES.L;
-    if (k === 'OPP' && this.frontRow) return (this.oos ? D_PLAY : D_HIGH).lane;
-    return LANES[k];
+    return k === 'OPP' && this.frontRow ? D_PLAY.lane : LANES[k];
   }
 
   /** which of a hitter's calls is on, and how many they have */

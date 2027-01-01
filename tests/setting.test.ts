@@ -138,7 +138,7 @@ describe('the set window: your touch and the level set its size', () => {
     expect(tier('MB', 'Shoot')).toBe('push');
     for (const p of [...Object.values(SETTER_PLAYS).flat(), ...D_PLAYS]) {
       const share = W[p.tier ?? 'high'];
-      if (['High', '1', 'Back', 'D', 'High D'].includes(p.short)) expect(share, p.name).toBe(1);
+      if (['High', '1', 'Back', 'D'].includes(p.short)) expect(share, p.name).toBe(1);
       else expect(share, p.name).toBeLessThan(1);
     }
   });
@@ -592,20 +592,20 @@ describe('the setter front row: the D and the dump', () => {
     expect(c.pick).toBeNull();
     expect(dumpOption(c, setter(0.7), ENV.netTop)).toBeNull();
   });
-  it('front row, the opposite is in the back row: 3 again steps from the D to the fast D and the high D, all from behind the 3 m line', () => {
+  it('front row, the opposite is in the back row: 3 again steps from the D to the fast D and back, both from behind the 3 m line', () => {
     const c = new SetterCalls();
     c.frontRow = true;
     expect(c.play('OPP')).toBe(D_PLAY);
     c.press('OPP');
     const said = [c.label('OPP')];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       c.press('OPP');
       said.push(c.label('OPP'));
     }
-    expect(said).toEqual(['D', 'Fast D', 'High D', 'D']);
+    expect(said).toEqual(['D', 'Fast D', 'D']);
     for (const p of D_PLAYS) expect(p.lane.sz).toBeGreaterThan(COURT.attackLine);
   });
-  it('a fast D, like a fast back, goes off a good pass only; the D and the high D off any', () => {
+  it('a fast D, like a fast back, goes off a good pass only; the D off any', () => {
     expect(D_PLAYS.filter(needsGoodPass).map((p) => p.short)).toEqual(['Fast D']);
     // out of system their key again asks for it all the same, as it asks a front-row opposite for the fast back
     const c = new SetterCalls();
@@ -625,8 +625,7 @@ describe('the setter front row: the D and the dump', () => {
     c.frontRow = true;
     expect(c.play('OPP').short).toBe('D');
     c.press('OPP');
-    c.press('OPP');
-    expect(c.play('OPP').short).toBe('High D');
+    expect(c.play('OPP').short).toBe('Fast D');
     c.frontRow = false;
     expect(c.play('OPP').short).toBe('Fast');
   });
