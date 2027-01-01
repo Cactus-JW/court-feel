@@ -8,6 +8,7 @@
 //   - with nobody playing for the player: the feet step onto a set and the body goes up for it (and neither at
 //     their settings' 0 and off), and a player who is not back on their spot in time is put there with a dip
 //   - bad quick-start links and corrupted saved settings still load and play; menus are keyboard-usable;
+//     a page whose game file is missing loads again by itself;
 //     a crash leaves the crash screen in control of the keyboard and mouse
 //   - GPU resources (geometries, textures, shader programs) do not grow over a soak
 // Frame time, draw calls and heap are reported, not asserted (software rendering here).
@@ -378,6 +379,8 @@ const runs = [
   ['free', 'OH'],
   ['rally', 'MB'],
   ['rally', 'L'],
+  ['match', 'OH'],
+  ['match', 'S'],
 ];
 for (const [mode, pos, call = 0] of runs) {
   const r = await page.evaluate(
@@ -390,7 +393,7 @@ for (const [mode, pos, call = 0] of runs) {
       // seeded dice, which any AI change re-rolls (a middle gets about 7 balls in 4 min, but the first
       // has come anywhere from 7 to 136 s in, over 20 seeds; the L run's first rally has lasted 30 s)
       const played = () => window.log.some((l) => l.who === 'me') && window.log.some((l) => l.outcome);
-      for (let i = 0; mode === 'rally' && i < 60 * 210 && !played(); i++) g.play(1 / 60);
+      for (let i = 0; (mode === 'rally' || mode === 'match') && i < 60 * 210 && !played(); i++) g.play(1 / 60);
       // the block drill plays on (up to 2 min in all) until the bot has touched three: 30 s has only one or two
       // of its blocks in it, and the odd one is Late (2 of 80 over 24 minutes)
       const blocks = () => window.log.filter((l) => l.who === 'me' && l.kind === 'block').length;
@@ -433,10 +436,172 @@ for (const [mode, pos, call = 0] of runs) {
     check(r.reps >= 1, `${key}: at least one rep completes`, r);
   // a served ball is rated by the pass it forces: clean serves at a team in serve receive score at least 1 each
   if (mode === 'serve') check(r.score >= r.reps, `${key}: the bot's serves are in and rated`, r);
-  if (mode === 'rally') {
+  if (mode === 'rally' || mode === 'match') {
     check(r.outcomes >= 1, `${key}: the rally produces points`, r);
     check(Object.keys(r.myContacts).length >= 1, `${key}: the user's athlete plays the ball`, r);
   }
+}
+// a match: the player serves when their turn comes (the autopilot through the real keys), and the
+// end of a set turns the hall round the court (the teams change ends) and puts it back afterwards
+{
+  const m = await page.evaluate(() => {
+    window.start('match', 'S', false, 'perfect', 0);
+    const g = window.__court;
+    const bestOf = g.settings.bestOf;
+    g.settings.bestOf = 3;
+    // our serve first: the setter starts at 1, so the first serve is the player's
+    g.mode.newMatch(1);
+    const mine = () => window.log.filter((l) => l.who === 'me' && l.kind === 'serve').length;
+    for (let i = 0; i < 60 * 20 && !mine(); i++) g.play(1 / 60);
+    const served = mine();
+    const before = g.arena.group.rotation.y;
+    // their set point: the next point of theirs ends the set
+    g.mode.match.away = 24;
+    for (let i = 0; i < 60 * 600 && !g.mode.match.sets.length; i++) g.play(1 / 60);
+    // the result stays up, then the next set is set up at the other end
+    for (let i = 0; i < 60 * 10; i++) g.play(1 / 60);
+    const r = {
+      served,
+      before,
+      turned: g.arena.group.rotation.y,
+      ends: g.mode.ends,
+      sets: g.mode.match.sets.length,
+      turns: [g.mode.rotation(1).turns, g.mode.rotation(-1).turns],
+    };
+    g.settings.bestOf = bestOf;
+    // any other drill finds the hall the way it was built
+    window.start('spike', 'OH', false, 'perfect', 0);
+    return { ...r, after: g.arena.group.rotation.y };
+  });
+  report.modes.match_set = m;
+  console.log('match set', JSON.stringify(m));
+  check(m.served >= 1, 'match: the player serves when their turn comes', m);
+  check(m.sets === 1 && m.ends === -1, 'match: a set ends and the teams change ends', m);
+  check(m.before === 0 && Math.abs(m.turned - Math.PI) < 1e-6, 'match: the hall is turned half a turn round the court', m);
+  check(m.after === 0, 'match: the next drill finds the hall as it was built', m);
+}
+// a match's end: the banner has its moment, then the game stops under the end screen, which says who won and
+// shows the player's own numbers. PLAY AGAIN (a real click) and N (a real key) each start another from 0 : 0
+{
+  /** plays a one-set match to its last point (theirs, from set point) and on until the end screen is up */
+  const playOut = () =>
+    page.evaluate(() => {
+      const g = window.__court;
+      const m = g.mode.match;
+      // their set point with two clear: the next point of theirs ends the match
+      m.home = Math.min(m.home, 20);
+      m.away = 24;
+      for (let i = 0; i < 60 * 600 && m.over === null; i++) g.play(1 / 60);
+      const upAtOnce = g.paused;
+      const overAt = g.simTime;
+      for (let i = 0; i < 60 * 20 && !g.paused; i++) g.play(1 / 60);
+      const shown = (e) => getComputedStyle(e).display !== 'none';
+      const text = (sel) => [...document.querySelectorAll(sel)].filter(shown).map((e) => e.textContent);
+      const stats = g.mode.stats;
+      const graded = Object.values(stats.timing).reduce((n, c) => n + Object.values(c).reduce((a, b) => a + b, 0), 0);
+      return {
+        over: m.over,
+        last: m.sets[m.sets.length - 1],
+        upAtOnce,
+        waitedS: g.simTime - overAt,
+        paused: g.paused,
+        up: window.__menu.pauseVisible,
+        name: document.querySelector('.pause').getAttribute('aria-label'),
+        title: text('.pause .pause-t')[0],
+        score: text('.pause .end-score')[0],
+        // (a button's own words: the gold one carries its key cap too)
+        buttons: [...document.querySelectorAll('.pause-main button')]
+          .filter(shown)
+          .map((b) => [...b.childNodes].map((n) => (n.nodeType === Node.TEXT_NODE ? n.textContent : '')).join('')),
+        who: text('.pause-side .end-who')[0],
+        tiles: text('.pause-side .end-tile > .eyebrow'),
+        timing: text('.pause-side .end-timing > .eyebrow')[0],
+        legend: text('.pause-side .end-legend li'),
+        graded,
+        banner: document.querySelector('.hud-banner').classList.contains('show'),
+      };
+    });
+  /** the match being played after a press on the end screen */
+  const after = () =>
+    page.evaluate(() => {
+      const g = window.__court;
+      g.play(1 / 60);
+      const m = g.mode.match;
+      const graded = Object.values(g.mode.stats.timing).reduce((n, c) => n + Object.values(c).reduce((a, b) => a + b, 0), 0);
+      return { paused: g.paused, up: window.__menu.pauseVisible, over: m.over, points: m.home + m.away, sets: m.sets.length, graded };
+    });
+  // The end screen gives the mouse back (`exitLock`), and the browser lets it go a moment later. A press in
+  // between finds it still held, so it asks for nothing, and the release then lands on the new match and
+  // pauses it, and every drill after this one with it. A person cannot press that soon; the test waits too.
+  const released = () => page.waitForFunction(() => !document.pointerLockElement);
+  const bestOf = await page.evaluate(() => {
+    const g = window.__court;
+    const was = g.settings.bestOf;
+    g.settings.bestOf = 1;
+    window.start('match', 'OH', false, 'perfect', 0);
+    g.mode.newMatch(1);
+    // a few rallies first: there are numbers of theirs to show
+    for (let i = 0; i < 60 * 45; i++) g.play(1 / 60);
+    return was;
+  });
+  const end = await playOut();
+  report.modes.match_end = end;
+  console.log('match end', JSON.stringify(end));
+  check(end.over === -1 && !end.upAtOnce, 'match end: the last point is played out before anything stops', end);
+  check(end.paused && end.up && end.name === 'Match over', 'match end: the game stops and the end screen comes up', end);
+  check(Math.abs(end.waitedS - 3) < 0.1, 'match end: the end screen comes up three seconds after the last point', end);
+  check(
+    end.title === 'THEY WIN' && end.score === `${end.last.home} : ${end.last.away}`,
+    'match end: it says who won, and the points of the one set',
+    end,
+  );
+  check(
+    end.buttons.join() === 'PLAY AGAIN,Change position,Quit to menu',
+    'match end: PLAY AGAIN, Change position and Quit to menu are its buttons',
+    end,
+  );
+  check(
+    end.who === 'Your match · Outside Hitter' && end.tiles.join() === 'Attack,Pass,Serve,Block',
+    "match end: an outside hitter's numbers are the attack, the pass, the serve and the block",
+    end,
+  );
+  check(
+    end.graded >= 1 && end.timing === `Your timing · ${end.graded} ${end.graded === 1 ? 'touch' : 'touches'}`,
+    "match end: the timing bar counts the player's graded touches",
+    end,
+  );
+  check(
+    end.legend.length === 5 && ['Perfect', 'Good', 'Early', 'Late', 'Miss'].every((w, i) => end.legend[i].startsWith(w)),
+    'match end: every grade of the timing bar is named in words, with its count',
+    end,
+  );
+  check(!end.banner, 'match end: the banner is not left up under the end screen', end);
+  await released();
+  await page.click('.pause .play-btn');
+  const again = await after();
+  check(
+    !again.paused && !again.up && again.over === null && again.points === 0 && again.sets === 0 && again.graded === 0,
+    'match end: PLAY AGAIN starts a new match from 0 : 0, with nothing counted',
+    again,
+  );
+  const second = await playOut();
+  check(second.paused && second.name === 'Match over', 'match end: the next match ends on the end screen too', second);
+  await released();
+  await page.keyboard.press('n');
+  const byKey = await after();
+  check(
+    !byKey.paused && !byKey.up && byKey.over === null && byKey.points === 0,
+    'match end: N on the end screen starts a new match',
+    byKey,
+  );
+  // every drill after this one plays on from here: a release of the mouse landing late must not leave it paused
+  await page.waitForTimeout(300);
+  const settled = await page.evaluate(() => ({ paused: window.__court.paused, locked: !!document.pointerLockElement }));
+  check(!settled.paused, 'match end: once the mouse has settled after N, the new match is still in play', settled);
+  await page.evaluate((bestOf) => {
+    window.__court.settings.bestOf = bestOf;
+    window.start('spike', 'OH', false, 'perfect', 0);
+  }, bestOf);
 }
 // the three set calls of a position set three different plays
 for (const pos of ['OH', 'MB', 'OPP']) {
@@ -745,6 +910,7 @@ phase('touch');
         held: [...g.input.held],
         action: g.me.action?.kind ?? null,
         yaw: g.rig.yaw,
+        panel: !!document.querySelector('.route-panel.open'),
       };
     });
   const btn = (sel) =>
@@ -798,6 +964,46 @@ phase('touch');
   console.log('touch', t.ok ? 'ok' : 'FAILED', JSON.stringify(s));
   console.log('touch step ms', JSON.stringify(stepMs));
   check(t.ok, 'touch controls drive run, load, jump, wind-up and swing', s);
+  // the route panel is a pop-up: a touch off it closes it, and the same touch still does its job
+  await untilSnap((s) => s.state === 'ground');
+  const chip = await btn('.touch [data-btn="play"]');
+  await touch('touchStart', 1, chip.x, chip.y);
+  await touch('touchEnd', 1);
+  const opened = await untilSnap((s) => s.panel);
+  await touch('touchStart', 2, j.x, j.y);
+  const pressed = await untilSnap((s) => !s.panel && s.state === 'load');
+  await touch('touchEnd', 2);
+  report.touchPanel = { opened, pressed };
+  check(opened.panel && !pressed.panel && pressed.state === 'load', 'JUMP closes the open route panel and still jumps', report.touchPanel);
+  // and so is the setter's play wheel: the touch that closes it calls no play. The clock is stepped by hand here:
+  // PLAY opens nothing once the pass is up, and a slow runner could be that late
+  const wheelAfter = (seconds) =>
+    tp.evaluate((sec) => {
+      const g = window.__court;
+      g.play(sec);
+      return { open: g.wheelOpen, state: g.me.state, calls: g.hud.callView?.items.map((i) => i.call).join() };
+    }, seconds);
+  await tp.evaluate(() => {
+    const g = window.__court;
+    g.manual = true;
+    g.holdRender = true;
+    g.startMode('setter', 'S');
+  });
+  await wheelAfter(0.4);
+  const playChip = await btn('.touch [data-btn="play"]');
+  await touch('touchStart', 1, playChip.x, playChip.y);
+  await touch('touchEnd', 1);
+  const wheelUp = await wheelAfter(0.05);
+  const j2 = await btn('.t-jump');
+  await touch('touchStart', 2, j2.x, j2.y);
+  const wheelDown = await wheelAfter(0.1);
+  await touch('touchEnd', 2);
+  report.touchWheel = { wheelUp, wheelDown };
+  check(
+    wheelUp.open && !wheelDown.open && wheelDown.state === 'load' && !!wheelUp.calls && wheelUp.calls === wheelDown.calls,
+    'JUMP closes the open play wheel, calls no play and still jumps',
+    report.touchWheel,
+  );
   await closeIdle(tctx, tp);
 }
 
@@ -836,7 +1042,7 @@ const soak = await page.evaluate(async (secs) => {
     o.visible = true;
     o.frustumCulled = false;
   });
-  g.post.render(1 / 60);
+  g.post.render();
   for (const [o, visible, frustumCulled] of shown) Object.assign(o, { visible, frustumCulled });
   const before = sample();
   let t = 0;
@@ -1110,6 +1316,27 @@ phase('probes');
     // a page that never came up may never answer either: close it without asking it anything
     if (up) await closeIdle(ctx, p);
     else await ctx.close();
+  }
+  // the game's file is missing for one load, as while an update reaches the host's servers: the page loads again by itself
+  {
+    const { ctx, p } = await newHeldPage({ viewport: { width: 1280, height: 720 } });
+    let missed = 0;
+    await p.route('**/src/main.ts*', (route) => (missed++ ? route.continue() : route.fulfill({ status: 404 })));
+    try {
+      await comeUp(p, '', () => window.__court && window.__menu);
+      const st = await p.evaluate(() => ({ note: !!document.querySelector('#load-again'), kept: sessionStorage.length }));
+      check(missed === 2 && !st.note && st.kept === 0, 'a missing game file: the page loads again by itself and the game comes up', {
+        missed,
+        st,
+      });
+      await closeIdle(ctx, p);
+    } catch (e) {
+      check(false, 'a missing game file: the page loads again by itself and the game comes up', {
+        missed,
+        error: String(e).split('\n')[0],
+      });
+      await ctx.close();
+    }
   }
   // a crash in play: the crash screen keeps the keyboard and mouse (no pause menu or pointer lock behind it)
   r = await probe('crash screen', '?mode=spike&pos=OH');

@@ -22,11 +22,16 @@ function up(first: UserAction, ball: Flight, kind: TouchKind, side: 1 | -1 = 1, 
   const me = s.athlete('MB', 1, { x: 0, z: 0.5, yaw }, { user: true });
   const other = s.athlete('S', side, { x: 4, z: side * 8.5 });
   const v = new AthleteView(me, makeKit(0, false, 2));
-  const bone = (n: 'handL' | 'handR' | 'upperArmL' | 'upperArmR') => v.rig.bones[n].getWorldPosition(new THREE.Vector3());
+  const bone = (n: 'handL' | 'handR' | 'upperArmL' | 'upperArmR' | 'lowerArmL' | 'lowerArmR') =>
+    v.rig.bones[n].getWorldPosition(new THREE.Vector3());
   const second: UserAction = first === 'block' ? 'attack' : 'block';
   /** how far ahead of its shoulder a hand is at the least (m), and how fast one goes from its shoulder at the most (m/s) */
   let ahead = 9;
   let quick = 0;
+  /** how far a wrist bends at the most (rad), and how fast a hand turns at the most (rad/s), once the hands went for a tip and until they hang again */
+  let bend = 0;
+  let turns = 0;
+  const faced = [new THREE.Quaternion(), new THREE.Quaternion()];
   let did = '';
   let was: THREE.Vector3[] | null = null;
   for (let f = 0; f < 170; f++) {
@@ -52,6 +57,15 @@ function up(first: UserAction, ball: Flight, kind: TouchKind, side: 1 | -1 = 1, 
     me.lookAt.copy(s.sim.ball.rpos);
     v.update(F, s.sim.simTime);
     v.root.updateMatrixWorld(true);
+    for (const [i, n] of (['handL', 'handR'] as const).entries()) {
+      const q = v.rig.bones[n].getWorldQuaternion(new THREE.Quaternion());
+      if (did === 'slam') {
+        const arm = bone(n).sub(bone(i ? 'lowerArmR' : 'lowerArmL'));
+        bend = Math.max(bend, new THREE.Vector3(0, -1, 0).applyQuaternion(q).angleTo(arm));
+        turns = Math.max(turns, q.angleTo(faced[i]) / F);
+      }
+      faced[i].copy(q);
+    }
     if (me.state !== 'air' || now < FIRST + 0.1) continue;
     if (me.action?.joust) did = 'joust';
     if (me.action?.slam) did = 'slam';
@@ -69,7 +83,7 @@ function up(first: UserAction, ball: Flight, kind: TouchKind, side: 1 | -1 = 1, 
       ahead = Math.min(ahead, -Math.sin(me.yaw) * d.x - Math.cos(me.yaw) * d.z);
     }
   }
-  return { ahead, quick, did, ev: s.touches.find((t) => t.ev.athlete === me)?.ev };
+  return { ahead, quick, bend, turns, did, ev: s.touches.find((t) => t.ev.athlete === me)?.ev };
 }
 
 const SERVE: Flight = { from: { x: 1, y: 2.8, z: 9 }, to: { x: 1, y: 0, z: -7 }, time: 1.3 };
@@ -96,6 +110,16 @@ describe('both buttons in the air, and no ball there', () => {
     expect(r.ev).toBeUndefined();
     // (the arm already drawn: it stays an arm drawn, no hands go up)
     expect(up('attack', SERVE, 'serve').did).toBe('');
+  });
+
+  it('the palms do not fold back on the wrists as those hands come down, nor flip over on landing, however the body is turned', () => {
+    // (MatusGib, 2027-01-01: on our own serve "your palms go back at a weird angle". A wrist bent back 143 degrees, and a palm went over by 130 in a frame)
+    for (const yaw of [-0.7, -0.3, 0, 0.3, 0.7]) {
+      const r = up('block', SERVE, 'serve', 1, yaw);
+      expect(r.did, `turned ${yaw}`).toBe('slam');
+      expect(r.bend, `turned ${yaw}`).toBeLessThan(THREE.MathUtils.degToRad(75));
+      expect(r.turns, `turned ${yaw}`).toBeLessThan(2.5 * CHARACTER.limbs.turn);
+    }
   });
 
   it('nobody turns their hands round behind them for a ball there: facing along the net the other way it goes by', () => {

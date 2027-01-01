@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHARACTER } from '../config';
+import { CHARACTER, GRAPHICS_SECTIONS, type Picture } from '../config';
 import { dimsFor, type RigDims } from '../game/proportions';
 import { DIGITS, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath, type Digit } from './hand';
 import { makeBodyMaterial, type BodyMaterial } from './bodyMaterial';
@@ -101,16 +101,87 @@ export interface Rig {
   mesh: THREE.SkinnedMesh;
   bones: Record<BoneName, THREE.Bone>;
   dims: RigDims;
-  material: BodyMaterial;
-  /** the picture of its kit on it */
+  readonly material: BodyMaterial;
+  /** its surface at each fineness, and the picture of its kit on it: a twin has the same ones */
+  shapes: BodyShapes;
   atlas: ReturnType<typeof makeKitTexture>;
   /** fade the whole figure (1 = solid). Faded, only its outer surface shows: no limbs seen through the torso. */
   setOpacity(o: number): void;
+  /** draw it as this graphics level does: how finely it is sculpted, and how it takes the light. False: it already was */
+  setDetail(q: BodyLook): boolean;
   dispose(): void;
 }
 
-/** a body `H` m tall in its kit; `twin`: one just like it, whose surface and kit it shares (the two are freed together) */
-export function buildRig(H: number, kit: Kit, twin?: Rig): Rig {
+/** what a graphics level says about a body */
+export type BodyLook = Pick<Picture, 'bodySurface' | 'bodyDetail'>;
+
+/** one athlete's surface at each fineness asked for: sculpted once, kept for the next time the level changes */
+class BodyShapes {
+  private readonly made = new Map<number, THREE.BufferGeometry>();
+  constructor(private readonly sculpt: (fine: number) => THREE.BufferGeometry) {}
+
+  at(fine: number): THREE.BufferGeometry {
+    let g = this.made.get(fine);
+    if (!g) {
+      g = this.sculpt(fine);
+      if (fine > CHARACTER.unseenDetail) addCoarse(g, this.sculpt(CHARACTER.unseenDetail));
+      this.made.set(fine, g);
+    }
+    return g;
+  }
+
+  dispose(): void {
+    for (const g of this.made.values()) g.dispose();
+  }
+}
+
+/**
+ * Put the corners of `coarse` behind those of `g`, and keep its triangles beside it: a pass that takes them
+ * (`coarsen`) changes which triangles are drawn and nothing else. Between passes `g` is always the whole body.
+ */
+function addCoarse(g: THREE.BufferGeometry, coarse: THREE.BufferGeometry): void {
+  const first = g.attributes.position.count;
+  const corners = first + coarse.attributes.position.count;
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+    const both = new (a.array.constructor as new (n: number) => Float32Array)(corners * a.itemSize);
+    both.set(a.array);
+    both.set(coarse.attributes[name].array, a.array.length);
+    g.setAttribute(name, new THREE.BufferAttribute(both, a.itemSize, a.normalized));
+  }
+  const at = Array.from(coarse.index!.array, (i) => i + first);
+  const index = corners > 0xffff ? new Uint32Array(at) : new Uint16Array(at);
+  g.userData.triangles = { whole: g.index!, coarse: new THREE.BufferAttribute(index, 1) } satisfies Triangles;
+}
+
+type Triangles = { whole: THREE.BufferAttribute; coarse: THREE.BufferAttribute };
+
+/** what is drawn of `mesh` until this is asked again: its coarse triangles, or all of them */
+function coarsen(mesh: THREE.Mesh, on: boolean): void {
+  const t = mesh.geometry.userData.triangles as Triangles | undefined;
+  if (t) mesh.geometry.index = on ? t.coarse : t.whole;
+}
+
+/** `mesh`'s bones go to the GPU once for each time they were posed (three sends them again for every pass of a picture) */
+function sendOnce(mesh: THREE.SkinnedMesh): void {
+  const { skeleton } = mesh;
+  let posed = true;
+  const pose = mesh.updateMatrixWorld.bind(mesh);
+  mesh.updateMatrixWorld = (force) => {
+    posed = true;
+    pose(force);
+  };
+  const send = skeleton.update.bind(skeleton);
+  skeleton.update = () => {
+    if (posed) send();
+    posed = false;
+  };
+}
+
+/**
+ * a body `H` m tall in its kit, drawn as the graphics level `look` does; `twin`: one just like it, whose
+ * surface and kit it shares (the two are freed together)
+ */
+export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS.players.options.high.draws, twin?: Rig): Rig {
   const d = dimsFor(H);
   const bones = {} as Record<BoneName, THREE.Bone>;
   const mk = (name: BoneName, parent: THREE.Bone | null, x: number, y: number, z: number) => {
@@ -148,25 +219,35 @@ export function buildRig(H: number, kit: Kit, twin?: Rig): Rig {
   }
   const idx = (n: BoneName) => BONE_ORDER.indexOf(n);
   hips.updateMatrixWorld(true);
-  const wp = (n: BoneName) => bones[n].getWorldPosition(new THREE.Vector3());
-
-  const geo = twin?.mesh.geometry ?? sculptBody(d, kit, idx, wp);
+  // (where the bones rest: another fineness is sculpted later, when they have moved)
+  const rest = new Map(BONE_ORDER.map((n) => [n, bones[n].getWorldPosition(new THREE.Vector3())]));
+  const shapes = twin?.shapes ?? new BodyShapes((fine) => sculptBody(d, kit, idx, (n) => rest.get(n)!.clone(), fine));
   const atlas = twin?.atlas ?? makeKitTexture(kit);
-  const material = makeBodyMaterial(atlas);
-  const mesh = new THREE.SkinnedMesh(geo, material);
+  let surface = look.bodySurface;
+  let fine = look.bodyDetail;
+  let material = makeBodyMaterial(atlas, surface);
+  const mesh = new THREE.SkinnedMesh(shapes.at(look.bodyDetail), material);
   const skeleton = new THREE.Skeleton(BONE_ORDER.map((n) => bones[n]));
   mesh.add(hips);
   // (there is nothing to draw on a bone: three would go through all of them for it, in every pass)
   hips.visible = false;
   hips.updateMatrixWorld(true);
   mesh.bind(skeleton);
+  sendOnce(mesh);
   mesh.castShadow = true;
   mesh.receiveShadow = false;
   // (not drawn where the camera does not see it: round the hips, wherever they are, no pose reaches further)
   mesh.boundingSphere = new THREE.Sphere(hips.position, CHARACTER.reach * H);
   // (but every body is in its first picture, so that none is made ready to draw in the middle of a rally)
   mesh.frustumCulled = false;
-  mesh.onAfterRender = () => (mesh.userData.drawn = true);
+  // (its shadow is soft, and its image in the floor small and blurred: neither shows the whole body's triangles)
+  mesh.onBeforeShadow = () => coarsen(mesh, true);
+  mesh.onAfterShadow = () => coarsen(mesh, false);
+  mesh.onBeforeRender = (_r, _s, camera) => coarsen(mesh, !!camera.userData.coarseBodies);
+  mesh.onAfterRender = () => {
+    coarsen(mesh, false);
+    mesh.userData.drawn = true;
+  };
   const root = new THREE.Group();
   root.add(mesh);
 
@@ -175,16 +256,20 @@ export function buildRig(H: number, kit: Kit, twin?: Rig): Rig {
   let depthMesh: THREE.SkinnedMesh | null = null;
   let depthMat: THREE.MeshBasicMaterial | null = null;
   let opacity = 1;
+  const fade = () => {
+    const ghost = opacity < 0.99;
+    material.transparent = ghost;
+    material.opacity = opacity;
+    material.depthWrite = !ghost;
+    return ghost;
+  };
   const setOpacity = (o: number) => {
     if (Math.abs(o - opacity) < 0.01) return;
     opacity = o;
-    const ghost = o < 0.99;
-    material.transparent = ghost;
-    material.opacity = o;
-    material.depthWrite = !ghost;
+    const ghost = fade();
     if (ghost && !depthMesh) {
       depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
-      depthMesh = new THREE.SkinnedMesh(geo, depthMat);
+      depthMesh = new THREE.SkinnedMesh(mesh.geometry, depthMat);
       depthMesh.bind(skeleton, mesh.bindMatrix);
       depthMesh.boundingSphere = mesh.boundingSphere;
       depthMesh.renderOrder = GHOST_ORDER;
@@ -193,14 +278,42 @@ export function buildRig(H: number, kit: Kit, twin?: Rig): Rig {
     if (depthMesh) depthMesh.visible = ghost;
     mesh.renderOrder = ghost ? GHOST_ORDER + 1 : 0;
   };
+  const setDetail = (q: BodyLook) => {
+    if (q.bodySurface === surface && q.bodyDetail === fine) return false;
+    fine = q.bodyDetail;
+    mesh.geometry = shapes.at(fine);
+    if (depthMesh) depthMesh.geometry = mesh.geometry;
+    if (q.bodySurface === surface) return true;
+    surface = q.bodySurface;
+    const old = material;
+    material = makeBodyMaterial(atlas, surface);
+    material.nearFade.copy(old.nearFade);
+    fade();
+    mesh.material = material;
+    old.dispose();
+    return true;
+  };
   const dispose = () => {
-    geo.dispose();
+    shapes.dispose();
     material.dispose();
     depthMat?.dispose();
     atlas?.dispose();
     skeleton.dispose();
   };
-  return { root, mesh, bones, dims: d, material, atlas, setOpacity, dispose };
+  return {
+    root,
+    mesh,
+    bones,
+    dims: d,
+    get material() {
+      return material;
+    },
+    shapes,
+    atlas,
+    setOpacity,
+    setDetail,
+    dispose,
+  };
 }
 
 /** a faded athlete draws after the floor decals (their render orders are below this) */

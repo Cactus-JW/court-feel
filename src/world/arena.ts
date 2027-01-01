@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { ARENA, BALL, COURT } from '../config';
+import { ARENA, BALL, COURT, type Picture, type Surface } from '../config';
 import { lerp } from '../core/mathx';
 import { antennaShape, makeRodPoints, type BallState } from '../physics/ball';
+import { readSurroundings } from '../fx/flatMaterial';
+import { shows, simpler, Surfaces, type Part } from './detail';
 import { FloorReflection, REFLECT_LAYER } from './floorReflection';
-import { mergeGeometries } from './geo';
+import { mergeGeometries, scaleU } from './geo';
 import { netPress } from './netPress';
 import { NetShake, type ShakeHit } from './netShake';
 import { VENUE } from './venue';
@@ -41,6 +43,20 @@ float netTopAt( float x ) {
  */
 const PMREM = new WeakMap<THREE.WebGLRenderer, THREE.PMREMGenerator>();
 
+/** the average colour of a painted texture: what is left of the boards when they are not drawn */
+function averageOf(image: HTMLCanvasElement): THREE.Color {
+  const side = ARENA.averageSide;
+  const c = document.createElement('canvas');
+  c.width = c.height = side;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(image, 0, 0, side, side);
+  const d = ctx.getImageData(0, 0, side, side).data;
+  const sum = new THREE.Color(0, 0, 0);
+  const one = new THREE.Color();
+  for (let i = 0; i < d.length; i += 4) sum.add(one.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace));
+  return sum.multiplyScalar(4 / d.length);
+}
+
 export class Arena {
   readonly group = new THREE.Group();
   netTop: number = COURT.netHeightMen;
@@ -73,8 +89,49 @@ export class Arena {
   /** the floor and what is painted on it: not part of its own mirror image */
   private unmirrored: THREE.Object3D[] = [];
   private skyTex: THREE.Texture | null = null;
+  /** the materials of the floor, and of everything else in the venue, as each graphics level draws them */
+  private readonly floorSurfaces = new Surfaces();
+  private readonly venueSurfaces = new Surfaces();
+  private netSurfaces = new Surfaces();
+  /** the light of the surroundings has been read off for the surfaces lit at their corners */
+  private surroundingsRead = false;
+  /** the graphics level it was last drawn at */
+  private detail: Picture | null = null;
   /** objects the TP camera must not pass through (net + posts) */
   readonly cameraBlockers: THREE.Box3[] = [];
+  /** which way round the hall stands (`setEnds`) */
+  private ends: 1 | -1 = 1;
+  /** the sky and the stars: drawn about the lens, whatever the group does */
+  private skyParts: (THREE.Mesh | THREE.Points)[] = [];
+  private refStand: THREE.Group | null = null;
+
+  /**
+   * A match's change of ends (docs/adr/0019). In the simulation each team keeps its half, so the
+   * hall is turned half a turn round the court's centre instead: `ends` 1 is how it is built, -1
+   * turned. To a player on the court that is the other end of the hall, exactly.
+   *
+   * Everything that stands in the hall is in `group` and turns with it: the stands and the crowd,
+   * the boards, the lights and their shadows. Three things need more:
+   * - the net, the posts and the antennae are the same from both ends, and their shaders read the
+   *   court's own coordinates (`netPress`, the net's top, the antennae): `netGroup` is turned back,
+   *   so it does not move, and only the referee's stand in it changes sides;
+   * - the sky and the stars are drawn about the lens and take no turn from the group: their
+   *   geometry is turned;
+   * - the light the surfaces mirror (`scene.environment`) is the scene's: it is turned there.
+   */
+  setEnds(ends: 1 | -1): void {
+    if (ends === this.ends) return;
+    this.ends = ends;
+    const turn = ends === 1 ? 0 : Math.PI;
+    this.group.rotation.y = turn;
+    this.netGroup.rotation.y = -turn;
+    if (this.refStand) {
+      this.refStand.position.x = Math.abs(this.refStand.position.x) * ends;
+      this.refStand.rotation.y = turn;
+    }
+    for (const o of this.skyParts) o.geometry.rotateY(Math.PI);
+    this.scene.environmentRotation.y = turn;
+  }
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -86,14 +143,16 @@ export class Arena {
     scene.fog = new THREE.Fog(VENUE.fog.color, VENUE.fog.near, VENUE.fog.far);
     if (VENUE.sky) {
       this.skyTex = makeSkyTexture(VENUE.sky);
-      this.group.add(makeSkyDome(this.skyTex));
-      if (VENUE.sky.stars > 0) this.group.add(makeStars(VENUE.sky, renderer));
+      this.skyParts = [makeSkyDome(this.skyTex)];
+      if (VENUE.sky.stars > 0) this.skyParts.push(makeStars(VENUE.sky, renderer));
+      this.group.add(...this.skyParts);
     }
     this.buildFloor();
     this.buildLines();
-    this.buildNet();
     this.buildBoards();
     this.buildStands();
+    this.venueSurfaces.add(this.group);
+    this.buildNet();
     this.buildLights();
     this.scene.add(this.group);
     this.buildEnvironment();
@@ -102,6 +161,23 @@ export class Arena {
       if (!o.userData.noMirror) o.layers.enable(REFLECT_LAYER);
     });
     for (const o of this.unmirrored) o.layers.disable(REFLECT_LAYER);
+  }
+
+  /** draw the venue and its floor as a graphics level does (call `reflection.setSize` after) */
+  setDetail(q: Picture): void {
+    this.detail = q;
+    if ([q.venueSurface, q.floorSurface, q.bodySurface].includes('flat') && !this.surroundingsRead && this.envMap) {
+      readSurroundings(this.renderer, this.envMap, VENUE.light.env);
+      this.surroundingsRead = true;
+    }
+    this.floorSurfaces.set(q.floorSurface);
+    this.venueSurfaces.set(q.venueSurface);
+    this.netSurfaces.set(q.venueSurface);
+    this.group.traverse((o) => {
+      const p = o.userData.part as Part | undefined;
+      if (p) o.visible = shows(p, q);
+    });
+    this.reflection.setScale(q.mirror);
   }
 
   // ---------------------------------------------------------------- floor
@@ -125,8 +201,9 @@ export class Arena {
       let maps: THREE.Texture[] = [];
       let mat: THREE.MeshStandardMaterial;
       if (wood) {
-        maps = [own(painted ? wood.gray : wood.map), own(wood.rough)];
-        mat = new THREE.MeshStandardMaterial({ color, map: maps[0], roughnessMap: maps[1], roughness, metalness: 0, envMapIntensity: 1 });
+        maps = [own(painted ? wood.gray : wood.map)];
+        mat = new THREE.MeshStandardMaterial({ color, map: maps[0], roughness, metalness: 0, envMapIntensity: 1 });
+        mat.userData.packed = true;
       } else if (grit) {
         maps = [own(grit.map), own(grit.rough), own(grit.bump)];
         mat = new THREE.MeshStandardMaterial({
@@ -144,7 +221,14 @@ export class Arena {
         mat = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, envMapIntensity: 1 });
       }
       this.reflection.apply(mat);
-      return { mat, maps };
+      const plain = simpler(mat, 'plain');
+      this.reflection.apply(plain);
+      // no boards and no grit: their average colour
+      const flat = simpler(mat, 'flat');
+      flat.map = null;
+      const image = wood ? (painted ? wood.grayBoards : wood.boards) : (grit?.map.image as HTMLCanvasElement | undefined);
+      if (image) flat.color.multiply(averageOf(image));
+      return { mat, others: { plain, flat } satisfies Partial<Record<Surface, THREE.Material>>, maps };
     };
     // natural wood everywhere
     const base = mkMat(F.base, F.rough[0]);
@@ -155,13 +239,23 @@ export class Arena {
     floor.name = 'floor';
     this.group.add(floor);
     this.unmirrored.push(floor);
+    this.floorSurfaces.own(floor, base.mat, base.others);
 
     // free zone paint (deep blue, still glossy so reflections read)
     const fzX = COURT.halfWidth + COURT.freeZoneSide;
     const fzZ = COURT.halfLength + COURT.freeZoneEnd;
     const free = mkMat(F.free, F.rough[1], F.free !== F.base);
     const court = mkMat(F.court, F.rough[2]);
-    const paint = (mat: THREE.MeshStandardMaterial, x0: number, x1: number, z0: number, z1: number, y: number, tex: THREE.Texture[]) => {
+    /** one part of the floor `y` up: its rectangles in one piece, each from (x0, z0) to (x1, z1) */
+    const paint = (of: typeof free, y: number, rects: [x0: number, x1: number, z0: number, z1: number][]) => {
+      const m = new THREE.Mesh(mergeGeometries(rects.map((r) => patch(...r))), of.mat);
+      m.position.y = y;
+      m.receiveShadow = true;
+      this.group.add(m);
+      this.unmirrored.push(m);
+      this.floorSurfaces.own(m, of.mat, of.others);
+    };
+    const patch = (x0: number, x1: number, z0: number, z1: number) => {
       const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
       // world-aligned UVs so planks line up with the base floor
       const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -171,29 +265,29 @@ export class Arena {
         const wz = -pos.getY(i) + (z0 + z1) / 2;
         uv.setXY(i, (wx + COURT.arenaHalfX) / 4, (COURT.arenaHalfZ - wz) / 4);
       }
-      for (const t of tex) t.repeat.set(perTile, perTile);
-      const m = new THREE.Mesh(g, mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
-      m.receiveShadow = true;
-      this.group.add(m);
-      this.unmirrored.push(m);
+      return g.rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
     };
-    free.mat.polygonOffset = true;
-    free.mat.polygonOffsetFactor = -1;
-    free.mat.polygonOffsetUnits = -1;
-    court.mat.polygonOffset = true;
-    court.mat.polygonOffsetFactor = -2;
-    court.mat.polygonOffsetUnits = -2;
+    for (const [k, of] of [free, court].entries()) {
+      for (const t of of.maps) t.repeat.set(perTile, perTile);
+      for (const m of [of.mat, ...Object.values(of.others)]) {
+        m.polygonOffset = true;
+        m.polygonOffsetFactor = m.polygonOffsetUnits = -(k + 1);
+      }
+    }
     const hw = COURT.halfWidth;
     const hl = COURT.halfLength;
     // frame of four rectangles around the court
-    paint(free.mat, -fzX, fzX, -fzZ, -hl, 0.001, free.maps);
-    paint(free.mat, -fzX, fzX, hl, fzZ, 0.001, free.maps);
-    paint(free.mat, -fzX, -hw, -hl, hl, 0.001, free.maps);
-    paint(free.mat, hw, fzX, -hl, hl, 0.001, free.maps);
+    paint(free, 0.001, [
+      [-fzX, fzX, -fzZ, -hl],
+      [-fzX, fzX, hl, fzZ],
+      [-fzX, -hw, -hl, hl],
+      [hw, fzX, -hl, hl],
+    ]);
     // court interior
-    paint(court.mat, -hw, hw, -hl, hl, 0.002, court.maps);
+    paint(court, 0.002, [[-hw, hw, -hl, hl]]);
+    // whatever stands on the floor is drawn first, then the floor from its top layer down: the most costly surface
+    // of all is then worked out only where it is seen
+    this.unmirrored.forEach((o, i, all) => (o.renderOrder = all.length - i));
   }
 
   private buildLines(): void {
@@ -237,6 +331,7 @@ export class Arena {
     lines.receiveShadow = true;
     this.group.add(lines);
     this.unmirrored.push(lines);
+    this.floorSurfaces.add(lines);
   }
 
   // ---------------------------------------------------------------- net system
@@ -361,15 +456,16 @@ export class Arena {
       posts.push(new THREE.CylinderGeometry(COURT.postRadius, COURT.postRadius, 2.6, 16).translate(s * COURT.postX, 1.3, 0));
       pads.push(new THREE.CylinderGeometry(COURT.padRadius, COURT.padRadius, 1.9, 20).translate(s * COURT.postX, 0.95, 0));
     }
-    // referee stand on +x side: a frame of tubes, a platform with a padded front, steps up the back
-    const refX = COURT.postX + COURT.refStand.at;
+    // referee stand on +x side (-x after a change of ends): a frame of tubes, a platform with a
+    // padded front, steps up the back, built about its own feet and placed by the post below
+    const ref = new THREE.Group();
     const frame: THREE.BufferGeometry[] = [];
     const frameMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, roughness: 0.3, metalness: 0.85 });
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.8 });
     const tubeBetween = (a: THREE.Vector3, b: THREE.Vector3, r = 0.022) => {
       const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
       const mid = a.clone().lerp(b, 0.5);
-      frame.push(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8).applyQuaternion(turn).translate(refX + mid.x, mid.y, mid.z));
+      frame.push(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8).applyQuaternion(turn).translate(mid.x, mid.y, mid.z));
     };
     const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
     const deckY = 1.25;
@@ -382,20 +478,29 @@ export class Arena {
     // steps up the back
     for (let k = 1; k <= 3; k++) tubeBetween(P(0.5 - k * 0.055, k * 0.31, -0.36), P(0.5 - k * 0.055, k * 0.31, 0.36), 0.016);
     tubeBetween(P(-0.2, deckY + 0.95, -0.3), P(-0.2, deckY + 0.95, 0.3));
-    const deck = new THREE.BoxGeometry(0.62, 0.05, 0.72).translate(refX + 0.04, deckY, 0);
-    pads.push(new THREE.BoxGeometry(0.07, 1.0, 0.74).translate(refX - 0.3, deckY + 0.42, 0));
-    for (const [geos, mat] of [
-      [posts, postMat],
-      [pads, padMat],
-      [frame, frameMat],
-      [[deck], deckMat],
+    const deck = new THREE.BoxGeometry(0.62, 0.05, 0.72).translate(0.04, deckY, 0);
+    const refPad = new THREE.BoxGeometry(0.07, 1.0, 0.74).translate(-0.3, deckY + 0.42, 0);
+    for (const [geos, mat, into] of [
+      [posts, postMat, this.netGroup],
+      [pads, padMat, this.netGroup],
+      [frame, frameMat, ref],
+      [[deck], deckMat, ref],
+      [[refPad], padMat, ref],
     ] as const) {
       const m = new THREE.Mesh(mergeGeometries([...geos]), mat);
       m.castShadow = true;
-      this.netGroup.add(m);
+      into.add(m);
     }
+    // the stand is its own piece, so a change of ends can take it to the other post (`setEnds`)
+    ref.position.set((COURT.postX + COURT.refStand.at) * this.ends, 0, 0);
+    ref.rotation.y = this.ends === 1 ? 0 : Math.PI;
+    this.refStand = ref;
+    this.netGroup.add(ref);
     this.group.add(this.netGroup);
     this.netGroup.traverse((o) => o.layers.enable(REFLECT_LAYER));
+    this.netSurfaces = new Surfaces();
+    this.netSurfaces.add(this.netGroup);
+    if (this.detail) this.netSurfaces.set(this.detail.venueSurface);
 
     // camera blockers: net slab and posts
     this.cameraBlockers.length = 0;
@@ -412,6 +517,7 @@ export class Arena {
   setNetHeight(h: number): void {
     if (Math.abs(h - this.netTop) < 1e-4) return;
     this.netTop = h;
+    this.netSurfaces.dispose();
     this.netGroup.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
@@ -438,26 +544,34 @@ export class Arena {
     const fzX = COURT.halfWidth + COURT.freeZoneSide + 0.6;
     const fzZ = COURT.halfLength + COURT.freeZoneEnd + 0.6;
     const h = 0.9;
-    const mk = (len: number, x: number, z: number, rotY: number) => {
-      const t = tex.clone();
-      t.needsUpdate = true;
-      t.repeat.set(len / 8, 1);
-      const m = mat.clone();
-      m.map = t;
-      m.emissiveMap = t;
-      const b = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.25), m);
-      b.position.set(x, h / 2, z);
-      b.rotation.y = rotY;
-      this.group.add(b);
+    const run = (len: number, x: number, z: number, rotY: number) => {
+      const g = new THREE.BoxGeometry(len, h, 0.25);
+      scaleU(g, len / 8);
+      return g.rotateY(rotY).translate(x, h / 2, z);
     };
-    mk(fzX * 2, 0, -fzZ, 0);
-    mk(fzX * 2, 0, fzZ, Math.PI);
-    mk(fzZ * 2, -fzX, 0, Math.PI / 2);
-    mk(fzZ * 2, fzX, 0, -Math.PI / 2);
+    const all = mergeGeometries([
+      run(fzX * 2, 0, -fzZ, 0),
+      run(fzX * 2, 0, fzZ, Math.PI),
+      run(fzZ * 2, -fzX, 0, Math.PI / 2),
+      run(fzZ * 2, fzX, 0, -Math.PI / 2),
+    ]);
+    const boards = new THREE.Mesh(all, mat);
+    boards.renderOrder = 0.1; // (in front of the crowd: `buildStands`)
+    this.group.add(boards);
   }
 
   private buildStands(): void {
+    const mark = this.group.children.length;
     this.crowdMat = buildVenue(this.group, VENUE);
+    // three draws solid things in the order their materials were made, whatever is in front. The players, the ball and
+    // the net are in front of everything else (0), then the crowd, which hides its chairs, then the rest, and the floor last
+    for (const top of this.group.children.slice(mark))
+      top.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (!m || Array.isArray(m) || m.transparent || o.renderOrder !== 0) return;
+        const p = top.userData.part as Part | undefined;
+        o.renderOrder = p === 'fans' ? 0.2 : p === 'seats' || p === 'openSeats' ? 0.3 : 0.6;
+      });
   }
 
   private buildLights(): void {
@@ -580,6 +694,10 @@ export class Arena {
    */
   dispose(): void {
     this.scene.remove(this.group);
+    const surfaces = [this.floorSurfaces, this.venueSurfaces, this.netSurfaces];
+    // (the full ones hold every texture: the walk below frees what is on them)
+    for (const s of surfaces) s.set('full');
+    for (const s of surfaces) s.dispose();
     const seen = new Set<THREE.Material>();
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;

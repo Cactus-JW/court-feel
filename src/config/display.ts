@@ -85,6 +85,8 @@ export const BALL_LOOK = {
 
 /** how the arena is drawn and lit (never how the game plays) */
 export const ARENA = {
+  /** a floor without its boards is their average colour, read off the painted texture at this size (texels a side) */
+  averageSide: 64,
   /** the floor mirrors the players, the net and the boards */
   reflection: {
     /** how bright the mirror image is at a grazing angle, and the fraction of that seen straight down */
@@ -97,9 +99,17 @@ export const ARENA = {
     max: 1.1,
     /** a board this rough (as 1 / roughness) shows no mirror image at all */
     roughFade: 0.9,
+    /** the roughness of a floor drawn without its sheen, for its mirror image: what the boards have on average */
+    plainRough: 0.45,
   },
   /** the stands: a lower tier behind the boards, a walkway, an upper tier on a balcony (metres) */
   bowl: {
+    /** with fewer seats left empty than this (fraction), the crowd hides the chairs: a lower graphics level leaves them out */
+    hidesSeats: 0.2,
+    /** the chairs are drawn in blocks this long (m) along each side: those out of the picture are left out */
+    seatBlock: 8,
+    /** the crowd painted on one picture (Very low): its light as a share of a real fan's, as it has no dark gaps between them, and the fewest empty places in it (fraction) */
+    painted: { light: 0.72, gaps: 0.1 },
     /** from the edge of the free zone to the front wall of the stands */
     setback: COURT.standsSetback,
     /** rows, how deep each is, how much higher than the one in front, and the height of the front row */
@@ -172,6 +182,11 @@ export const ARENA = {
 export const CHARACTER = {
   /** no part of a body is further than this from its hips, however it is posed (heights; tests/character.test.ts adds up the bones) */
   reach: 0.85,
+  /**
+   * how finely a body is sculpted (`Picture.bodyDetail`) for its shadow and its image in the floor, which are too soft
+   * to show more: compared by eye at High in four venues
+   */
+  unseenDetail: 0.35,
   /** soft light on the edges of a figure that face up and away from the camera (0 = off) */
   rim: 0.55,
   /**
@@ -234,7 +249,8 @@ export const CHARACTER = {
    * the elbow across. A shoulder blade is lifted at `shoulder` rad/s: it went up 11 cm in a frame for a block. A foot swings through at
    * `foot` m/s at least (`cross`: a blocker's crossover), faster with the run: one setting off slid 27 cm to its place in the stride in a frame. A leg goes easy from
    * `knee` of its length on and never locks. A first ball's hands turn at `turn` rad/s at most: they went over by more than 90
-   * degrees in a frame on the way up to a float in half of the receptions.
+   * degrees in a frame on the way up to a float in half of the receptions. Nor does a foot in a dive: one that went straight into
+   * it from a block's landing was thrown round by up to 143 degrees in a frame.
    */
   limbs: { hand: 14, elbow: 14, turn: 26, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
   /**
@@ -504,9 +520,12 @@ export const CHARACTER = {
    * block, the hands come down this far outside the shoulders halfway down (straight down past a
    * shoulder, a folded elbow went into the net). Those were set by eye on rendered blocks. `wristOut` (m):
    * the wrist is this far out from under the hand's middle: an open thumb reaches further than the little
-   * finger, and the two then end at the edges of the simulation's hand.
+   * finger, and the two then end at the edges of the simulation's hand. `bend` (rad): a wrist goes no further back than this
+   * (66 degrees, a wrist's own limit is 60 to 75) as the arms fold, in a block that went for a tip or hid its hands. The elbows come down
+   * later than the hands then, and the palms stayed square to the net: bent back up to 143 degrees with the body a little turned
+   * (MatusGib, 2027-01-01: on our own serve "your palms go back at a weird angle").
    */
-  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01 },
+  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01, bend: 1.15 },
   /**
    * A tip's or a roll shot's hand from your own eyes (the drawn body has `HIT_FORM.soft`): up at the ball within `up` s of the tap and
    * waiting, the wrist laid back by `laid` (rad); after it the hand `stays` s, going on `after` (up, ahead: body heights), then `falls`;
@@ -785,11 +804,17 @@ export const CHARACTER = {
    * balance (`free`, of the height, from the shoulder), and the trunk tipped `lean` rad away from
    * the net, the net shoulder lifted. From coaching (JVA, Art of Coaching, Steve Pike) and
    * Giannelli's back flick on film; the angles by eye.
+   *
+   * The dump at the top of a jump (`CONTACT.dump`) is the other hand's, the one away from the net
+   * (the left, for a setter facing the left pin): `palm.dump` is behind the ball on the court side
+   * and over it, to push it across and down, the fingers up and towards the net (`dumpFingers`).
+   * No lean. The same arm, hand shape and follow-through as the one-hand set; the angles by eye.
    */
   oneHand: {
     window: [0.04, 0.45, 0.02] as const,
-    palm: { front: [0.1, -0.85, -0.45] as const, back: [0.1, -0.85, 0.3] as const },
+    palm: { front: [0.1, -0.85, -0.45] as const, back: [0.1, -0.85, 0.3] as const, dump: [0.8, 0.45, -0.2] as const },
     fingers: [0, 0.35, -1] as const,
+    dumpFingers: [-0.5, 0.85, 0.1] as const,
     free: { out: 0.28, up: -0.03, fwd: 0.08 },
     lean: 0.22,
   },

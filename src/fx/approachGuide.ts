@@ -212,7 +212,7 @@ export class ApproachGuide {
       m.position.set(s.from.x + ux * d, 0.012, s.from.z + uz * d);
       m.rotation.z = heading;
       const wave = 0.5 + 0.5 * Math.sin(this.t * (s.urge ? 9 : 5) - i * 1.1);
-      const ahead = d > along + 0.25 ? 1 : 0;
+      const ahead = s.away || d > along + 0.25 ? 1 : 0;
       (m.material as THREE.MeshBasicMaterial).opacity = this.arrowFade * ahead * (s.urge ? 0.55 + 0.45 * wave : 0.35 + 0.3 * wave);
     }
   }
