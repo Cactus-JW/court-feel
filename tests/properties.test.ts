@@ -212,5 +212,6 @@ describe('a rally in the simulation, for any seed', () => {
         expect(run()).toEqual(run());
       },
     );
-  });
+    // twelve seeds, each played twice for 6 s: 1.4 to 3.6 s in CI
+  }, 30_000);
 });
