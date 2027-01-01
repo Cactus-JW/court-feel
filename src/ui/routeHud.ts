@@ -70,7 +70,7 @@ function playState(p: TeamPlayView, high: boolean): { cls: string; word: string 
 
 export class RouteHud {
   /** the panel is open (C), as last drawn */
-  private open = false;
+  open = false;
   private strip: HTMLDivElement;
   private panel: HTMLDivElement;
   /** what each was last drawn for (TeamAI.playView keeps its object while the play is unchanged) */

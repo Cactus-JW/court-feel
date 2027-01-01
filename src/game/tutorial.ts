@@ -406,6 +406,11 @@ export class TutorialDirector {
     return this.active && this.step === 1 && this.beat !== 'result';
   }
 
+  /** the together rep is at the jump, from the plant to the takeoff: time runs only while the jump button is held */
+  asksJump(): boolean {
+    return this.guiding() && this.beat === 'plant';
+  }
+
   /** the two reps that teach one thing: the other buttons stay quiet */
   quiet(): boolean {
     return this.active && (this.step === 1 || this.step === 2);
@@ -1071,6 +1076,11 @@ export class Tutorial {
   /** the together rep reads jump and attack as held buttons: their press and release edges do nothing */
   ownsButtons(): boolean {
     return this.director.guiding();
+  }
+
+  /** the lesson waits for the jump button to be held: a touch on JUMP is JUMP, not the HIT it is in any other load */
+  asksJump(): boolean {
+    return this.director.asksJump();
   }
 
   /** block and pass stay quiet while one swing is being taught */
