@@ -169,7 +169,7 @@ export interface SetPreview {
   at: V3;
   /** the set this would be: the hitter's option your pick sends it to (null: nobody to set) */
   option: SetOption | null;
-  /** a ball over the tape (oneHandBall): one hand, no load, the middle picked for you */
+  /** it is played with one hand: a ball over the tape (oneHandBall: no load, the middle picked for you), or a dump at the top of the jump (it loads) */
   oneHand: boolean;
   /**
    * The green and good half-windows (s) the touch earns. Before the catch they are live: your
@@ -2463,6 +2463,7 @@ export class ContactSystem {
       // setting by feel every window is wider, the hold too: a late good set is never a lift
       if (t - act.arriveT - TIMING.setLoad >= TIMING.setHoldMax * this.setWider()) return this.liftSet(a, act, t);
       // the ball loads in the hands
+      this.sendsTo(a, act);
       this.loadInHands(a, t, act.oneHand === 'dump');
       return false;
     }
@@ -2532,8 +2533,17 @@ export class ContactSystem {
     }
     act.absorbing = true;
     if (!act.held) return this.pushSet(a, act, act.releaseT);
+    this.sendsTo(a, act);
     this.loadInHands(a, t, act.oneHand === 'dump');
     return false;
+  }
+
+  /** the set in `a`'s hands is for the option they have picked as it stands now (`Action.sendTo`) */
+  private sendsTo(a: Athlete, act: Action): void {
+    const opts = this.host.setOptions(a);
+    if (!opts.length) return;
+    const { x, z } = this.chooseSetOption(a, opts, this.host.ball.pos).target;
+    act.sendTo = { x, z };
   }
 
   /**
@@ -2825,7 +2835,7 @@ export class ContactSystem {
         centreD: 0,
         at: { x: bp.x, y: bp.y, z: bp.z },
         option: opts.length ? this.chooseSetOption(a, opts, bp) : null,
-        oneHand: false,
+        oneHand: !!act.oneHand,
         green: act.green,
         good: act.good,
         pips: act.touch ? setPips(act.touch, true) : { feet: true, centre: true, catch: true },
@@ -2870,7 +2880,7 @@ export class ContactSystem {
       centreD,
       at,
       option: shown,
-      oneHand: one,
+      oneHand: one || dumpUp,
       green: w.green,
       good: w.good,
       pips: setPips(touch, false),

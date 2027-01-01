@@ -616,6 +616,15 @@ export const CHARACTER = {
      */
     window: { up: 0.23, fwd: 0.07, raise: 0.15, raiseYours: 0.09, out: 0.32 },
     /**
+     * Your body gets ready for a ball that is yours to set before you press: from `from` to `by` (s) before it is at your hands
+     * you come up out of the crouch over your feet, the right one ahead, and your hands rise to the chest, open and a ball apart,
+     * no higher: up at the forehead they stood between the camera and the ball you are timing. (It stood as it
+     * was until the press, and then everything happened at once.) On the way up, a setter's in a jump too, the
+     * hands are `open` (1/s) as soon as the palms turn to the ball: pointing on along the forearms, the
+     * fingers of the two crossed in front of the mouth. In a dump the hand that plays it starts up `reach` (s) before the ball.
+     */
+    ready: { from: 0.75, by: 0.3, rate: 7, open: 9, reach: 0.22 },
+    /**
      * Where the palms sit on the ball, in the body frame (out towards the hand's own side, up, forward)
      * from the ball's centre, and the way the fingers lie (`fingers`, laid flat on the ball from there):
      * each hand at the ball's side, low and a little behind it, the wrists about a ball's width apart
@@ -647,11 +656,13 @@ export const CHARACTER = {
      * past straight ("the wrist joint did not flex past the anatomical position of extension": film of
      * a national-team setter, 10 sets each of a high, a medium and an "A" ball, Maessen and Holt,
      * Dalhousie University), and bent back no further than `max` (rad) from the arm's line, `max[0]`
-     * for a front set, `max[1]` for a back set (a wrist bends back 70 to 80 degrees at most). The palms
+     * for a front set, `max[1]` for a back set (on film, from the side, the wrist is 138 degrees as the ball leaves a front set and
+     * 143 a back set, so bent back about 40: Ridgway and Wilkerson 1986, seven setters at 200 frames a second; `quick` for the
+     * shortest set, whose arms stay short). The palms
      * turned `inward` (of a palm's facing) towards each other, never away: the hands turned away from
      * each other is "a common mistake" (Volleyball Canada). Not a flick over: that is a lift.
      */
-    wrist: { backFace: 0.2, inward: 0.3, max: [1.05, 1.3] as const },
+    wrist: { backFace: 0.2, inward: 0.3, max: [0.88, 1.12] as const, quick: 1.06 },
     /**
      * The give: the hands meet the ball `give` (m) above where it is touched and come down with it over
      * the last `giveLead` (s), loading it (the palm's `load`, above). A real touch lasts a few
@@ -744,6 +755,37 @@ export const CHARACTER = {
     archChest: 0.22,
     archHips: 0.035,
     /**
+     * A set that does not go where the setter faces turns the whole body: "rotate her body as she sets,
+     * not before she sets", "create power with rotation rather than with the back or shoulders" (Smarter
+     * Volley, Technique Tuesday, 2023); "the setter's shoulders always point where the set will be
+     * going" (The Art of Coaching Volleyball, 2019). Sets within `free` (rad) of the way they face turn
+     * nobody; past it the shoulders come round by `share` of the way, `most` at most (rad: on the floor,
+     * in the air). The hips have `hips` of it at the push and go on to `hipsAfter` of it in the finish.
+     * Further round than `behind` (rad) the set is a back set, and it is the back that turns to it ("the
+     * back now faces the target", Volleyball Canada, Setting the C set). Yours turns while the ball loads
+     * in your hands (`load` of it by the push, `gather`ing pace), an AI setter's from the touch, for it picks on the
+     * touch; the rest comes with the push over `time` (s), the chest `lag` (s) behind the hips. The
+     * trunk leans `tilt` (rad) after it, the near shoulder down, and the hips go `over` (body
+     * heights) that way. Then it comes back round over `back` (s). `flat`: a set hardly going anywhere
+     * along the floor has no side to turn to (share of its speed). The amounts are by eye on rendered frames.
+     */
+    turn: {
+      free: 0.1,
+      share: 0.92,
+      most: [1.15, 0.85] as const,
+      hips: 0.55,
+      hipsAfter: 0.75,
+      behind: 1.8,
+      load: 0.55,
+      gather: 1.5,
+      time: 0.15,
+      lag: 0.02,
+      tilt: 0.2,
+      over: 0.018,
+      back: 0.45,
+      flat: [0.06, 0.16] as const,
+    },
+    /**
      * The feet: setting, the right foot is a little ahead of the left (`stagger`, body heights; the
      * setter's "right foot forward": it squares the body to the left antenna and keeps it off the net),
      * and the feet step to it once they are more than `step` (m) off, the right foot first, up to `stepBy`
@@ -753,10 +795,28 @@ export const CHARACTER = {
     step: 0.06,
     stepBy: 0.12,
     /**
+     * Getting to it: "beat the ball to the spot, square the shoulders to the target, and then set" (The Art of Coaching
+     * Volleyball). From `still` s before the ball is at their hands a setter who is there stands still (the others in play
+     * step on the spot). The steps into it are down `by` s before the touch, a foot's last one in `quick` s at the least, and none is begun
+     * on the touch, but by one still running at `run` m/s or more. (It was stepped on: the last foot came down 0.07 s before it and the other one
+     * went up.) `brakes`: a ball this share of their way on is one they are running to. By eye on film strips.
+     */
+    feet: { still: 1.1, by: 0.05, quick: 0.09, run: 2, brakes: 1 },
+    /**
      * After a back set the head stays up and forward: it turns no more than `headTurn` (rad) after the
      * ball (setters do not watch their back set go).
      */
     headTurn: 0.35,
+    /**
+     * Where the setter looks. An AI setter who is there, in system, looks across the net at their middle while the pass is up
+     * (the simulation has it read them: `AI.setterSees`), a glance from `from` to `until` s before the ball is at the hands, and
+     * is back on the ball for the touch. No further off the net than `off` m, and slower than `still` m/s: on the run the eyes stay
+     * on the ball. The head goes `share` of the way at `rate` (1/s), the eyes do the rest. Under a ball high overhead the eyes
+     * do up to `eyes` rad of the looking up too: on film the head of a setter stays tipped back about 18 degrees through a front set,
+     * and goes from 25 to 50 through a back one (`back`, rad more with the push: Ridgway and Wilkerson 1986). When it
+     * looks across is our own: no study of a setter's own eyes was found.
+     */
+    look: { from: 1.05, until: 0.62, off: 2.2, still: 1, share: 0.75, rate: 16, eyes: 0.32, back: 0.42 },
     /**
      * Each set is a little different, and each setter has their habits (nobody sets the same ball the
      * same way twice: from watching a setter's warm-up). Within these shares of the value (0.25 = 25%
@@ -808,7 +868,9 @@ export const CHARACTER = {
    * The dump at the top of a jump (`CONTACT.dump`) is the other hand's, the one away from the net
    * (the left, for a setter facing the left pin): `palm.dump` is behind the ball on the court side
    * and over it, to push it across and down, the fingers up and towards the net (`dumpFingers`).
-   * No lean. The same arm, hand shape and follow-through as the one-hand set; the angles by eye.
+   * No lean. It is pushed, not let go of: the hand goes `dump.reach` m on after the ball and the wrist goes `over` the top of it, the
+   * palm down to their floor; the other arm, up with it until then (it looked like a set), drops in front of the chest
+   * (`dump.free`). The same arm and hand shape as the one-hand set; the angles by eye.
    */
   oneHand: {
     window: [0.04, 0.45, 0.02] as const,
@@ -817,6 +879,7 @@ export const CHARACTER = {
     dumpFingers: [-0.5, 0.85, 0.1] as const,
     free: { out: 0.28, up: -0.03, fwd: 0.08 },
     lean: 0.22,
+    dump: { reach: 0.17, over: 0.9, free: { out: 0.09, up: -0.05, fwd: 0.19 } },
   },
   /**
    * A forearm pass, as the body shows it (src/character/passMotion.ts, issue #193). Cosmetic only
