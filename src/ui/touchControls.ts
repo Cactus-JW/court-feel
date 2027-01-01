@@ -11,7 +11,7 @@ import type { Mode, ModeId } from '../game/modes/mode';
 import type { Tutorial } from '../game/tutorial';
 import type { Effects } from '../fx/effects';
 import type { Hud } from './hud';
-import { SET_PLAYS } from '../game/plays';
+import { SET_PLAYS, type SetPlay } from '../game/plays';
 import { SET_PICKS, type SetPick } from '../game/setterCalls';
 import { callCss } from '../game/callRuns';
 import type { RouteView } from '../game/routes';
@@ -108,12 +108,12 @@ export interface TouchHost {
   readonly events: Pick<Emitter<GameEvents>, 'on'>;
   readonly hud: Pick<Hud, 'keyLabels' | 'collarSweet' | 'touch' | 'scoreShort' | 'callView'>;
   readonly fx: Pick<Effects, 'audio' | 'replaying' | 'endReplay' | 'pointAvailable'>;
-  readonly tutorial: Pick<Tutorial, 'active' | 'teaching' | 'serving' | 'quiet' | 'stuck' | 'requestSkip'>;
+  readonly tutorial: Pick<Tutorial, 'active' | 'teaching' | 'serving' | 'quiet' | 'asksJump' | 'stuck' | 'requestSkip'>;
   readonly settings: Settings;
   readonly simTime: number;
   readonly me: Athlete;
   readonly contact: Pick<ContactSystem, 'wantsSet' | 'wantsHands'>;
-  readonly mode: Pick<Mode, 'setterPicks' | 'rewinds'> | null;
+  readonly mode: Pick<Mode, 'setterPicks' | 'userServing' | 'finished' | 'rewinds'> | null;
   readonly modeId: ModeId;
   readonly position: PositionId;
   readonly inMenu: boolean;
@@ -128,6 +128,9 @@ export interface TouchHost {
   routeView(): RouteView | null;
   /** a finger holding PLAY, or on the open play wheel, is at (x, y): the wheel points at the play under it (-1: none) */
   pointWheel(x: number, y: number): number;
+  /** the play wheel is open; and a play is lit on it, which a HIT press calls */
+  readonly wheelOpen: boolean;
+  readonly wheelPicked: boolean;
   /** is (x, y) on the open play wheel? */
   wheelAt(x: number, y: number): boolean;
   /** the finger pointing at the wheel is gone without a call (cancelled): point at nothing */
@@ -137,7 +140,7 @@ export interface TouchHost {
 }
 
 /** what `WheelFingers` needs of the game: the open play wheel */
-export type WheelHost = Pick<TouchHost, 'pointWheel' | 'wheelAt' | 'unpointWheel'>;
+export type WheelHost = Pick<TouchHost, 'pointWheel' | 'wheelAt' | 'unpointWheel' | 'wheelOpen' | 'wheelPicked'>;
 
 /**
  * The fingers that point at a play on the open wheel (the wheel sits under the touch layer, so its
@@ -153,6 +156,8 @@ export class WheelFingers {
   private onWheel = new Set<number>();
   /** fingers holding PLAY: where they came down, and whether they point at the wheel yet */
   private play = new Map<number, { x0: number; y0: number; pointing: boolean }>();
+  /** a finger has let go of a play and the game has not read it yet */
+  private calling = false;
 
   constructor(private host: WheelHost) {}
 
@@ -162,6 +167,22 @@ export class WheelFingers {
     this.onWheel.add(id);
     this.host.pointWheel(x, y);
     return true;
+  }
+
+  /**
+   * Does a finger that came down off the wheel, on `button` if any, close it? As the route panel's does
+   * (`SheetFingers.closes`), but not while a play is on its way: another finger points at one (letting go
+   * calls it) or has just let go of one, or HIT would call the one that is lit.
+   */
+  closes(button: PadButton | null): boolean {
+    if (!this.host.wheelOpen || button === 'play' || this.calling || this.onWheel.size) return false;
+    if (button === 'hit' && this.host.wheelPicked) return false;
+    return ![...this.play.values()].some((p) => p.pointing);
+  }
+
+  /** once per frame, after the game has read the input */
+  frame(): void {
+    this.calling = false;
   }
 
   /** the pad took the finger that came down at (x, y) as PLAY (letting go is C's release: the game calls what it points at) */
@@ -183,9 +204,15 @@ export class WheelFingers {
 
   /** a finger lifted (`cancelled`: the phone took it): the play a wheel finger calls, -1 for none */
   up(id: number, x: number, y: number, cancelled: boolean): number {
+    const pointing = !!this.play.get(id)?.pointing;
     const held = this.play.delete(id);
+    if (pointing && !cancelled) this.calling = true;
     if (this.onWheel.delete(id)) {
-      if (!cancelled) return this.host.pointWheel(x, y);
+      if (!cancelled) {
+        const i = this.host.pointWheel(x, y);
+        if (i >= 0) this.calling = true;
+        return i;
+      }
       this.host.unpointWheel();
     } else if (held && cancelled) this.host.unpointWheel();
     return -1;
@@ -199,6 +226,7 @@ export class WheelFingers {
   clear(): void {
     this.onWheel.clear();
     this.play.clear();
+    this.calling = false;
   }
 }
 
@@ -207,6 +235,8 @@ export class WheelFingers {
  * takes every touch, so its own scrolling never sees a finger: the controls scroll it and tap it.
  */
 export interface TouchSheet {
+  /** is the panel open? */
+  readonly open: boolean;
   /** is (x, y) on the open panel? */
   at(x: number, y: number): boolean;
   /** scroll the panel by `dy` px (positive: further down the list) */
@@ -230,6 +260,16 @@ export class SheetFingers {
     if (!this.sheet()?.at(x, y)) return false;
     this.fingers.set(id, { y, x0: x, y0: y, dragging: false });
     return true;
+  }
+
+  /**
+   * Does a finger that came down at (x, y), on `button` if any, close the open panel? Anywhere off it
+   * does, as with any pop-up, and so does a button at its edge. ROUTES does not: its own press is
+   * the C that closes it.
+   */
+  closes(x: number, y: number, button: PadButton | null): boolean {
+    const s = this.sheet();
+    return !!s?.open && button !== 'play' && (button !== null || !s.at(x, y));
   }
 
   /** a finger moved: true when it is the panel's */
@@ -446,6 +486,7 @@ export class TouchControls {
     const input = this.g.input;
     this.pad = new TouchPad(input, {
       airborne: () => this.g.me.state === 'air' || this.g.me.state === 'load',
+      asksJump: () => this.g.tutorial.asksJump(),
       wantsSet: () => this.g.contact.wantsSet(this.g.me) || this.g.contact.wantsHands(this.g.me),
       blockKey: () => {
         const me = this.g.me;
@@ -561,14 +602,28 @@ export class TouchControls {
     if (at !== 'replay' && this.skipFingers.down(e.pointerId)) return;
     if (this.rewindFingers.down(e.pointerId, e.clientX, e.clientY)) return;
     const onButton = !!at;
+    // a touch off the open route panel closes it (C, as ROUTES does) and goes on to do its own job. Turned down:
+    // spending the touch on the closing, as a pop-up in an app does. The rally does not stop for the panel, so a
+    // JUMP that only closed it would be a missed ball. (In a replay C is a key like any other, and would end it.)
+    if (!this.g.fx.replaying && this.sheetFingers.closes(e.clientX, e.clientY, at)) this.pressC();
     // the open route panel is under this layer too: a finger on it scrolls it or calls the route it taps. Not in the
     // air or loading a jump: then the whole right half is HIT, panel or not
     const air = this.g.me.state === 'air' || this.g.me.state === 'load';
     if (!onButton && !air && this.sheetFingers.down(e.pointerId, e.clientX, e.clientY)) return;
     // the open play wheel is under this layer: a finger on it points at a play, not the camera (a button over it stays a button)
     if (!onButton && this.wheel.down(e.pointerId, e.clientX, e.clientY)) return;
+    // and a touch off it closes it the same way. C comes first in the game's frame, so a hitter chip picks its hitter:
+    // with the wheel left open its number was taken for a play's
+    if (!this.g.fx.replaying && this.wheel.closes(at)) this.pressC();
     this.pad.begin(e.pointerId, e.clientX, e.clientY, performance.now());
     if (this.pad.pointers.get(e.pointerId)?.button === 'play') this.wheel.holdPlay(e.pointerId, e.clientX, e.clientY);
+  }
+
+  /** one press of C, let go first: the other thumb may still be on ROUTES or PLAY */
+  private pressC(): void {
+    this.g.input.up('KeyC');
+    this.g.input.down('KeyC');
+    this.g.input.up('KeyC');
   }
 
   private onMove(e: PointerEvent): void {
@@ -616,6 +671,7 @@ export class TouchControls {
   /** per render frame: visibility, stick drawing, hold feedback (charge / load rings), context buttons */
   update(): void {
     if (!this.enabled) return;
+    this.wheel.frame();
     const g = this.g;
     this.show(!g.inMenu && !g.paused);
     if (!this.visible) return;
@@ -640,14 +696,15 @@ export class TouchControls {
     // JUMP: load ring (same read-out as the HUD ring)
     const load = me.state === 'load' ? clamp01((me.loadT - PLAYER.loadMin * 0.5) / (PLAYER.loadMax - PLAYER.loadMin * 0.5)) : -1;
     this.setRing(this.jumpRing, load);
-    // HIT: wind-up charge, and a "ready" glow while airborne (the whole right half is HIT now)
+    // HIT: wind-up charge, and a "ready" glow while airborne (the whole right half is HIT now), but not while a lesson
+    // waits for JUMP: the glow would point at the wrong button
     const wind = me.action?.kind === 'windup' ? me.action : null;
     const charge = wind ? ContactSystem.chargeFor(g.simTime - wind.t0) : -1;
     this.setRing(this.hitRing, charge);
     if (charge >= 1 && this.lastCharge < 1) this.buzz(12);
     this.lastCharge = charge;
     const air = me.state === 'air' || me.state === 'load';
-    this.buttons.get('hit')!.classList.toggle('ready', air && TOUCH.airHitAnywhere && !wind);
+    this.buttons.get('hit')!.classList.toggle('ready', air && TOUCH.airHitAnywhere && !wind && !g.tutorial.asksJump());
     this.buttons.get('hit')!.classList.toggle('sweet', g.hud.collarSweet);
     this.skipBtn.classList.toggle('nudge', g.tutorial.stuck());
     // tutorial: the chip left of pause, and the buttons the current step is not teaching go quiet
@@ -670,8 +727,8 @@ export class TouchControls {
     if (this.replayBtn.textContent !== rl) this.replayBtn.textContent = rl;
     const ad = g.mode?.rewinds?.() ? '' : 'none';
     if (this.rewindBtn.style.display !== ad) this.rewindBtn.style.display = ad;
-    // Mini Rally: no rep to reset (the pause menu restarts it)
-    const resetD = g.modeId === 'rally' ? 'none' : '';
+    // Mini Rally: no rep to reset (the pause menu restarts it). A match: only once it is over, to play another
+    const resetD = g.modeId === 'rally' || (g.modeId === 'match' && !g.mode?.finished?.()) ? 'none' : '';
     if (this.resetBtn.style.display !== resetD) this.resetBtn.style.display = resetD;
     const score = g.hud.scoreShort;
     if (this.scoreEl.dataset.score !== score) {
@@ -685,10 +742,14 @@ export class TouchControls {
     // drill context: set calls / feed types / toss
     // (the setter's chips follow who they can pick: the front row's dump comes and goes with ROW)
     const picks = g.tutorial.active ? null : (g.mode?.setterPicks?.() ?? null);
-    const key = `${g.modeId}:${g.position}:${g.tutorial.active ? 'tut' : ''}:${picks?.join(',') ?? ''}`;
+    // (a match: your routes change with your place in the rotation, and your own serve has its chips)
+    const serving = !!g.mode?.userServing?.();
+    const routes = g.modeId === 'match' ? (g.routeView()?.plays ?? null) : null;
+    const turn = g.modeId === 'match' ? `:${serving ? 'serve' : ''}:${routes?.map((p) => p.short).join(',') ?? ''}` : '';
+    const key = `${g.modeId}:${g.position}:${g.tutorial.active ? 'tut' : ''}:${picks?.join(',') ?? ''}${turn}`;
     if (key !== this.chipsFor) {
       this.chipsFor = key;
-      this.buildChips(picks);
+      this.buildChips(serving ? null : picks, serving, routes);
     }
     this.drawCalls();
   }
@@ -740,7 +801,7 @@ export class TouchControls {
     ring.classList.toggle('full', frac >= 0.99);
   }
 
-  private buildChips(picks: readonly SetPick[] | null): void {
+  private buildChips(picks: readonly SetPick[] | null, serving = false, routes: readonly SetPlay[] | null = null): void {
     const g = this.g;
     for (const id of ['feed', 'auto', 'vsblock', 'tight', 'play', 'row', 'help', 'd1', 'd2', 'd3', 'd4', 'd5'] as PadButton[])
       this.buttons.delete(id);
@@ -754,7 +815,7 @@ export class TouchControls {
       return e;
     };
     const toss = this.buttons.get('toss')!;
-    toss.style.display = g.modeId === 'free' || g.modeId === 'serve' ? '' : 'none';
+    toss.style.display = g.modeId === 'free' || g.modeId === 'serve' || serving ? '' : 'none';
     // you set: tap a hitter to pick them, again for their next set (once the pass is played: a high ball);
     // PLAY opens the play wheel (then tap a play). Setter Drill: ROW puts you in the front row, where DUMP is on.
     // tutorial reps: no set-call chips and no block toggle (one Outside story, block off)
@@ -765,10 +826,13 @@ export class TouchControls {
       if (g.modeId === 'setter' || g.position === 'S') chip('play', 'PLAY');
       if (g.modeId === 'setter') chip('row', 'ROW');
       // Mini Rally: you can't get to the second ball, a team-mate takes it
-      if (g.modeId === 'rally') chip('help', 'HELP');
+      if (g.modeId === 'rally' || g.modeId === 'match') chip('help', 'HELP');
     }
     // your route as a hitter: a chip per route, by its call (1-5); ROUTES opens the route panel
-    const calls = !setter && !g.tutorial.active && (g.modeId === 'spike' || g.modeId === 'rally') && SET_PLAYS[g.position];
+    const calls =
+      g.modeId === 'match'
+        ? !setter && !serving && routes
+        : !setter && !g.tutorial.active && (g.modeId === 'spike' || g.modeId === 'rally') && SET_PLAYS[g.position];
     if (calls) {
       calls.forEach((p, i) => this.callChips.push({ e: chip(`d${i + 1}` as PadButton, p.short.toUpperCase()), route: i, html: '' }));
       chip('play', 'ROUTES');
@@ -782,7 +846,7 @@ export class TouchControls {
       chip('tight', 'TIGHT');
     }
     // a serve lesson teaches one serve: no chips to pick another
-    if (g.modeId === 'serve' && !g.tutorial.active) {
+    if ((g.modeId === 'serve' && !g.tutorial.active) || serving) {
       el('span', 't-chip-l', this.chips, 'SERVE');
       chip('d1', '1');
       chip('d2', '2');

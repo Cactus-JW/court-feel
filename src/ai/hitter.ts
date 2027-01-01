@@ -281,8 +281,19 @@ export class HitterBrain implements Brain {
     this.holdRun();
   }
 
-  /** the setter asked for a high ball instead: drop a called run not yet started (false: already running it) */
-  holdRun(): boolean {
+  /**
+   * The setter asked for a high ball instead: drop a called run not yet started (false: already
+   * running it). Given the time (`now`), a called run planned and still standing at its start (it
+   * sets off at `plan.tStart`) has not started either: it waits for the high ball too. (A fast set
+   * of its own, `tempo`, and a quick go off its own read of the pass, and are not called runs.)
+   */
+  holdRun(now?: number): boolean {
+    const p = this.plan;
+    if (now !== undefined && this.phase === 'approach' && p && now < p.tStart && !this.tempo && !this.lane.quick) {
+      this.phase = 'ready';
+      this.plan = null;
+      this.settle();
+    }
     if (this.phase !== 'ready') return false;
     this.pendingRun = null;
     return true;

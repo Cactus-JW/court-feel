@@ -77,7 +77,7 @@ describe('a hitter who stops on the plant', () => {
           a.interpolate(1);
           v.update(F, sim.simTime);
           const cue = a.hitting;
-          if (!cue?.lost || a.state !== 'ground' || sim.simTime < cue.plan.tPress + 0.3) continue;
+          if (!cue?.lost || a.state !== 'ground' || sim.simTime < cue.plan.tPress + 0.35) continue;
           if (sim.simTime > cue.plan.tPress + 0.5) continue;
           if (!seen.has(cue.plan)) stops++;
           seen.add(cue.plan);

@@ -40,7 +40,7 @@ import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, softReach, twoBoneIK } from './ik';
 import { poseFrom } from './joint';
 import { armUnderBall, knock, PassMotion, platformReach } from './passMotion';
-import { buildRig, type BoneName, type Kit, type Rig } from './rig';
+import { buildRig, type BodyLook, type BoneName, type Kit, type Rig } from './rig';
 import {
   newSetStyle,
   setAfter,
@@ -448,13 +448,14 @@ export class AthleteView {
   constructor(
     public athlete: Athlete,
     readonly kit: Kit,
+    look?: BodyLook,
     twin?: Rig,
   ) {
     this.H = athlete.height;
     this.serve = new ServeMotion(athlete, this.H);
     this.hit = new HitMotion(athlete, this.H);
     this.mo = this.serve;
-    this.rig = buildRig(this.H, kit, twin);
+    this.rig = buildRig(this.H, kit, look, twin);
     this.root = this.rig.root;
     this.steps = new BlockSteps(athlete, this.H);
     const mkArm = (): ArmState => ({
@@ -549,6 +550,8 @@ export class AthleteView {
     }
   }
 
+  /** which way each foot was turned in the last frame (all 0: not drawn yet), for one that hangs off a leg in a dive */
+  private readonly soleWas = [new THREE.Quaternion(0, 0, 0, 0), new THREE.Quaternion(0, 0, 0, 0)] as const;
   /** which way each hand pointed and faced last frame, on the body it belongs to */
   private readonly handWas = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
   /** a hand still turning after its touch: held to how fast one does until it has caught up */
@@ -565,8 +568,10 @@ export class AthleteView {
     now.premultiply(_hq2.setFromAxisAngle(_up, -this.yaw));
     const most = CHARACTER.limbs.turn * dt;
     const far = this.handWas[i].angleTo(now) > most;
-    const { state, lunge } = this.athlete;
-    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (state === 'dive' && !!lunge) || (this.handTurns[i] && far);
+    const { state, lunge, shapeTravel } = this.athlete;
+    // (folded hands too: the block is over in one step as the feet come down, and the palms went over with it)
+    const folded = shapeTravel.hide.at > 0;
+    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (state === 'dive' && !!lunge) || folded || (this.handTurns[i] && far);
     if (this.handTurns[i] && far) {
       now.copy(_hq1.copy(this.handWas[i]).rotateTowards(now, most));
       _hq1.setFromAxisAngle(_up, this.yaw).multiply(now);
@@ -1100,7 +1105,8 @@ export class AthleteView {
         drop = lerp(drop, lerp(sit, -S.heelHips * lift, sm.legs), p);
       }
       // (a one-hand set: the trunk tips away from the net, the net shoulder lifted)
-      if (sm.act?.oneHand) chestZ += this.netSide() * CHARACTER.oneHand.lean * p;
+      // (not for a dump: the far hand reaches across to the net)
+      if (sm.act?.oneHand && sm.act.oneHand !== 'dump') chestZ += this.netSide() * CHARACTER.oneHand.lean * p;
       if (sm.released) {
         const k = sm.after.push * (1 - sm.after.relax);
         const front = (1 - sm.push.back) * sm.push.long * (1 + V.lean * sty.lean);
@@ -1826,7 +1832,14 @@ export class AthleteView {
           const sat = this.pm.down ? this.pm.fallW * toFloor(this.pm.down.amount) : 0;
           f.bent = clamp(f.bent + over * damp(A.rate, dt), 0, lerp(A.most, A.sat, sat));
         } else f.bent = 0;
-        if (st === 'dive') this.toesUp(foot);
+        if (st === 'dive') {
+          this.toesUp(foot);
+          // (it turns no faster than a hand does: from a block's landing into a dive the knee it hangs from went over in one frame, and the foot with it)
+          const was = this.soleWas[i];
+          const now = foot.getWorldQuaternion(_cq2);
+          const most = CHARACTER.limbs.turn * dt;
+          if (was.lengthSq() > 0 && was.angleTo(now) > most) setWorldQuat(foot, _cq1.copy(was).rotateTowards(now, most));
+        }
         worst = Math.min(worst, shin.getWorldPosition(_t3).z * side);
       }
       return worst;
@@ -1852,6 +1865,8 @@ export class AthleteView {
         solve();
       }
     }
+    B.footL.getWorldQuaternion(this.soleWas[0]);
+    B.footR.getWorldQuaternion(this.soleWas[1]);
   }
 
   /** at the net, on the floor or over it: the feet and the knees stay on their own side */
@@ -2757,8 +2772,10 @@ export class AthleteView {
       else if (onFloor > 0) target.lerp(this.floorHand(s, _c1), onFloor);
       // (nor the hands on the ball in a set: they are at it from the touch on, however late it was played)
       // (but for an arm that was out for balance, the ball to be set with the other one: it comes in as an arm does)
+      // (a run-up's arm is not swinging at the ball yet: without the limit it caught up in one frame what it was behind as the run-up's pose was all the way in)
+      const runs = this.hit.w > 0 && !this.hit.swinging && a.state === 'ground';
       const whips =
-        (plays && rate >= 80 && !this.hit.lets && !act?.joust) ||
+        (plays && rate >= 80 && !runs && !this.hit.lets && !act?.joust) ||
         (joust >= 1 && !act?.resolved && this.joustOpen === 0) ||
         slam >= 1 ||
         this.snapArms ||
@@ -2876,6 +2893,7 @@ export class AthleteView {
         _handPalm.lerp(_c1.set(0, -1, 0), handBlend > 0 ? onFloor : 1).normalize();
         handBlend = Math.max(handBlend, onFloor);
       }
+      const arm0 = _armLine.copy(fore);
       if (handBlend > 0) {
         // on the ball: the hand takes the exact facing the contact asks for
         if (this.sm.on || this.waitUp > 0.001) {
@@ -2888,6 +2906,15 @@ export class AthleteView {
         } else {
           fore.lerp(_handFore, handBlend).normalize();
           _f2.lerp(_handPalm, handBlend).normalize();
+        }
+      }
+      // (a block that folds: its elbow comes down later than its hand, and a wrist only bends so far back)
+      if (act?.kind === 'block' && a.shapeTravel.hide.at > 0) {
+        const past = fore.angleTo(arm0) - CHARACTER.blockPose.bend;
+        if (past > 0) {
+          _cq1.setFromAxisAngle(_c1.crossVectors(fore, arm0).normalize(), past);
+          fore.applyQuaternion(_cq1);
+          _f2.applyQuaternion(_cq1);
         }
       }
       this.turnsHand(i, s, fore, _f2, dt);
@@ -4082,6 +4109,14 @@ export class AthleteView {
     return netHand(a.yaw, a.side) === 'R' ? 1 : -1;
   }
 
+  /**
+   * the arm that plays a one-hand ball: the net arm, or for a dump the other one (the hand away
+   * from the net gets behind the ball to push it over: a setter facing the left pin dumps left-handed)
+   */
+  private oneSide(kind: 'front' | 'back' | 'dump'): number {
+    return kind === 'dump' ? -this.netSide() : this.netSide();
+  }
+
   /** the ball the net hand is shaped under before the real one is there: above the net shoulder, the arm near straight */
   private oneHandWindow(s: number, out: V): V {
     const W = CHARACTER.oneHand.window;
@@ -4090,11 +4125,12 @@ export class AthleteView {
   }
 
   /** the net palm under the ball (centre `C`) and behind it along the way it goes, the wrist cocked back: as placePalm */
-  private placeOneHand(i: number, s: number, C: V, kind: 'front' | 'back'): void {
+  private placeOneHand(i: number, s: number, C: V, kind: 'front' | 'back' | 'dump'): void {
     const O = CHARACTER.oneHand;
     const P = O.palm[kind];
+    const F = kind === 'dump' ? O.dumpFingers : O.fingers;
     const n1 = this.bodyToWorld(s * P[0], P[1], P[2], _s5).normalize();
-    const n3 = this.bodyToWorld(s * O.fingers[0], O.fingers[1], O.fingers[2], _s6);
+    const n3 = this.bodyToWorld(s * F[0], F[1], F[2], _s6);
     n3.addScaledVector(n1, -n3.dot(n1)).normalize();
     this.setPalm0[i].copy(C).addScaledVector(n1, BALL.radius + this.rig.dims.palmThick + CHARACTER.set.palm.off);
     this.shoulderWorld(s, this.setShoulder0[i]);
@@ -4136,9 +4172,9 @@ export class AthleteView {
     const palm0 = this.setPalm0[i];
     const fore0 = this.setFore0[i];
     const face0 = this.setFace0[i];
-    // a one-hand set: only the net arm sets it
+    // a one-hand set: only the net arm sets it (a dump: only the other one)
     const one = sm.act?.oneHand;
-    if (one && s !== this.netSide()) {
+    if (one && s !== this.oneSide(one)) {
       this.setFree[i] = true;
       this.freeArm(s, shape);
       return;
@@ -4489,5 +4525,6 @@ const _c1 = v3();
 const _c2 = v3();
 const _c3 = v3();
 const _c4 = v3();
+const _armLine = v3();
 const _pq = new THREE.Quaternion();
 const _e = new THREE.Euler();
