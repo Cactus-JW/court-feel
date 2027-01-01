@@ -315,6 +315,12 @@ export class Athlete {
     return smoothstep(lerp(still[0], still[1], this.passHard), lerp(by[0], by[1], this.passHard), t - this.passT);
   }
 
+  /** how long (s) from `t` the feet are still on the last pass (`PLAYER.afterPass`) */
+  passHold(t: number): number {
+    const { still } = PLAYER.afterPass;
+    return Math.max(0, this.passT + lerp(still[0], still[1], this.passHard) - t);
+  }
+
   /** teleport (no interpolation streak) */
   place(x: number, z: number, yaw?: number): void {
     this.pos.set(x, 0, z);

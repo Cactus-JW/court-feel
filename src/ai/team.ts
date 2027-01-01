@@ -3874,8 +3874,14 @@ export class TeamAI {
       // (where it is going: where it stops, braking from its run as hard as it can)
       const v = Math.hypot(a.vel.x, a.vel.z);
       const x = (a.pos.x + (a.vel.x * v) / (2 * PLAYER.decel)) * s;
-      // (in the run, within `clear` of its line: out of it on the side the hitter is not)
-      this.pipeFar = x > run + clear || (x > run - clear && x > p.pos.x * s);
+      // (in the run, within `clear` of its line: out of it on the side the hitter is not. One who has just
+      // passed stays on the pass for a moment (`held`), and the hitter comes on meanwhile: it goes by where
+      // the hitter is once it gets going, and does not set off across the run with the hitter on the way to
+      // it. Going by where the hitter was at the touch, it crossed the front of one who had come level)
+      const held = a.passHold(this.g.simTime);
+      const reach = held * p.stats.shuffleSpeed;
+      const px = p.pos.x * s + clamp(run - p.pos.x * s, -reach, reach);
+      this.pipeFar = x > run + clear || (x > run - clear && (x > px || (held > 0 && x > run)));
     }
     // (the far side: no further out than a body inside the side line)
     const far = Math.min(Math.max(run + run - spot.x * s, run + clear), COURT.halfWidth - PLAYER.shoulder);
