@@ -1,6 +1,6 @@
 // The site on Cloudflare (Workers static assets): the files of `vite build` and no server code.
-// It is tried out beside Vercel first. Vercel serves both domains until a later pull request adds
-// `domains` here, so nothing in this file can move the live sites.
+// It is moving here from Vercel, one domain at a time. A Worker always has its workers.dev address.
+// Which of our own domains it also serves is set in Cloudflare's dashboard, not here (see below).
 //
 // A Worker has one live branch, so there are two, each built by Cloudflare's own Git integration
 // (Workers Builds, which spends none of GitHub's CI minutes):
@@ -15,6 +15,14 @@
 // The commands hand `dist` to Cloudflare's `cf` CLI, so npx can fetch it when it is needed and it is
 // not a dependency. That is why the config is a plain function: the `defineConfig` helper of the
 // docs only adds types, and it is imported from the package.
+//
+// To move a domain here: in Cloudflare's dashboard, copy and delete its DNS record that points to
+// Vercel, then add it to the Worker (Settings, Domains & Routes, Add, Custom Domain). To go back, remove
+// it from the Worker and put the record back.
+//
+// Turned down: naming the domains here (`domains`). A deploy does not replace a DNS record that is
+// already there: it fails (code 100117), after the new files are live. So every merge was red until
+// somebody changed the DNS by hand. A deploy leaves the dashboard's domains alone when none are named.
 //
 // Turned down: deploying from GitHub Actions. It spends CI minutes and keeps a Cloudflare token in
 // GitHub.

@@ -1794,6 +1794,9 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   details** (build, error, game state, browser) instead of a frozen or blank
   page. A one-off error in a frame or an event handler is reported and play
   goes on.
+* If the game's files do not load (for up to a minute after an update a server
+  may not have them yet), the page says so and loads again by itself. After a
+  minute of trying it stops and shows a **Reload** button.
 * Reports stay in the browser unless `VITE_ERROR_REPORT_URL` is set at build
   time (e.g. a Vercel environment variable). Then each distinct error is POSTed
   once (at most 10 per page load) as JSON in a `text/plain` body: kind, where,
