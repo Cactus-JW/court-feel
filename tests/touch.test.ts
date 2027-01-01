@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CAMERA, PLAYER, POSITIONS, SIM, TOUCH } from '../src/config';
 import { CameraRig } from '../src/camera/cameraRig';
 import type { Stick } from '../src/core/input';
@@ -7,7 +7,16 @@ import { Athlete } from '../src/game/athlete';
 import { readIntent } from '../src/game/intent';
 import { UserController } from '../src/game/userController';
 import { Hud } from '../src/ui/hud';
-import { BLOCK_SLIDE_KEYS, SheetFingers, SkipFingers, WheelFingers, type WheelHost } from '../src/ui/touchControls';
+import {
+  BLOCK_SLIDE_KEYS,
+  SheetFingers,
+  SkipFingers,
+  TouchControls,
+  WheelFingers,
+  type TouchHost,
+  type TouchSheet,
+  type WheelHost,
+} from '../src/ui/touchControls';
 
 const DT = 1 / SIM.hz;
 
@@ -60,10 +69,13 @@ const BUTTONS: Record<string, { x: number; y: number; r: number }> = {
   pass: { x: W - 160, y: H - 166, r: 32 },
 };
 
-function rig(opts: { airborne?: () => boolean; wantsSet?: () => boolean; blockKey?: () => string | null | undefined } = {}) {
+function rig(
+  opts: { airborne?: () => boolean; asksJump?: () => boolean; wantsSet?: () => boolean; blockKey?: () => string | null | undefined } = {},
+) {
   const input = new FakeInput();
   const pad = new TouchPad(input, {
     airborne: opts.airborne ?? (() => false),
+    asksJump: opts.asksJump ?? (() => false),
     wantsSet: opts.wantsSet ?? (() => false),
     blockKey: opts.blockKey ?? (() => undefined),
     slideKeys: BLOCK_SLIDE_KEYS,
@@ -224,6 +236,21 @@ describe('touch pad: hold buttons', () => {
     expect(bl.button).toBe('block');
     expect(input.isDown('Mouse2')).toBe(true);
     expect(input.isDown('Space')).toBe(false);
+  });
+
+  it('while the lesson asks for the jump, JUMP is JUMP in the load too: let go and pressed again, it loads on', () => {
+    let asks = true;
+    const { input, pad } = rig({ airborne: () => true, asksJump: () => asks });
+    const j = BUTTONS.jump;
+    expect(pad.begin(1, j.x, j.y, 0).button).toBe('jump');
+    expect(input.isDown('Space')).toBe(true);
+    expect(input.isDown('Mouse0')).toBe(false);
+    pad.end(1);
+    // the rest of the right half is HIT as ever, and so is JUMP once the lesson has its jump
+    expect(pad.begin(2, 650, 150, 0).button).toBe('hit');
+    pad.end(2);
+    asks = false;
+    expect(pad.begin(3, j.x, j.y, 0).button).toBe('hit');
   });
 
   it('rolling the thumb from JUMP onto HIT takes off and winds up, then aims; lifting swings', () => {
@@ -428,9 +455,13 @@ describe('touch: a drill says buttons, not keys', () => {
 });
 
 /** a wheel 200 px across around (400, 200), slices by direction like the real one (0 up, 1 right, 2 down, 3 left) */
-function wheelHost(): WheelHost & { sel: number } {
+function wheelHost(): WheelHost & { sel: number; wheelOpen: boolean } {
   const h = {
     sel: -1,
+    wheelOpen: true,
+    get wheelPicked() {
+      return h.sel >= 0;
+    },
     wheelAt: (x: number, y: number) => Math.hypot(x - 400, y - 200) <= 100,
     pointWheel(x: number, y: number) {
       const dx = x - 400;
@@ -498,7 +529,8 @@ describe('touch: pointing at a play on the wheel', () => {
 function sheet() {
   const s = {
     top: 0,
-    at: (x: number, y: number) => x >= 100 && x <= 400 && y >= 60 && y <= 300,
+    open: true,
+    at: (x: number, y: number) => s.open && x >= 100 && x <= 400 && y >= 60 && y <= 300,
     scrollBy(dy: number) {
       s.top = Math.max(0, s.top + dy);
     },
@@ -542,6 +574,307 @@ describe('touch: the route panel under the touch layer', () => {
     f.down(2, 250, 150);
     expect(f.up(2, 250, 150, true)).toBe(-1);
     expect(new SheetFingers(() => null).down(3, 250, 150)).toBe(false);
+  });
+});
+
+/** what the touch controls use of a page's element: a box on the screen, its classes and its children */
+class FakeElement {
+  className = '';
+  innerHTML = '';
+  textContent = '';
+  offsetParent = {};
+  clientWidth = W;
+  readonly dataset: Record<string, string> = {};
+  readonly style = { display: '', setProperty: () => {}, getPropertyValue: () => '' };
+  readonly classList = { toggle: () => {}, remove: () => {}, contains: (c: string) => this.className.split(' ').includes(c) };
+  private readonly children: FakeElement[] = [];
+  private readonly listeners = new Map<string, (e: unknown) => void>();
+  appendChild(e: FakeElement): void {
+    this.children.push(e);
+  }
+  querySelector(sel: string): FakeElement | null {
+    return this.children.find((c) => c.classList.contains(sel.slice(1))) ?? null;
+  }
+  addEventListener(type: string, f: (e: unknown) => void): void {
+    this.listeners.set(type, f);
+  }
+  fire(type: string, pointerId: number, x: number, y: number): void {
+    this.listeners.get(type)!({ type, pointerId, clientX: x, clientY: y, preventDefault: () => {} });
+  }
+  setPointerCapture(): void {}
+  getBoundingClientRect() {
+    const b = SCREEN[this.dataset.btn] ?? { x: 0, y: 0, r: 0 };
+    return { left: b.x - b.r, right: b.x + b.r, top: b.y - b.r, bottom: b.y + b.r, width: 2 * b.r, height: 2 * b.r };
+  }
+}
+
+/** the buttons where they are on the phone above, and three chips of the top bar */
+const SCREEN: Record<string, { x: number; y: number; r: number }> = {
+  ...BUTTONS,
+  d2: { x: 80, y: 18, r: 14 },
+  play: { x: 220, y: 18, r: 14 },
+  replay: { x: 600, y: 18, r: 14 },
+};
+
+/** the real controls on a stand-in page, with `part` of the game its own; `step` is what the game does with the input each frame */
+function controlsRig(input: FakeInput, part: object, step: () => void, panel: TouchSheet | null = null) {
+  vi.stubGlobal('document', { createElement: () => new FakeElement(), body: new FakeElement() });
+  vi.stubGlobal('window', { addEventListener: () => {}, innerWidth: W });
+  const fx = { replaying: false, audio: { unlock: () => {} }, endReplay: () => {}, pointAvailable: () => false };
+  const rest = {
+    input,
+    fx,
+    events: { on: () => {} },
+    hud: { scoreShort: '', callView: null },
+    tutorial: { active: false, teaching: false, serving: false, quiet: () => false, asksJump: () => false, stuck: () => false },
+    settings: { sensitivity: 1, touchSensitivity: 1 },
+    me: { state: 'ground', action: null, blockShape: null },
+    contact: { wantsSet: () => false },
+    mode: null,
+    modeId: 'spike',
+    position: 'OH',
+    replayAvailable: () => true,
+    rewinding: false,
+    routeView: () => null,
+    wheelOpen: false,
+    wheelAt: () => false,
+  };
+  // (not a copy: what `part` answers changes as the game goes on)
+  const host = Object.setPrototypeOf(part, rest) as TouchHost;
+  const controls = new TouchControls(new FakeElement() as unknown as HTMLElement, host, { pause: () => {} });
+  controls.sheet = panel;
+  controls.setEnabled(true);
+  const frame = () => {
+    step();
+    controls.update();
+  };
+  frame();
+  const root = controls.root as unknown as FakeElement;
+  const down = (id: number, x: number, y: number) => {
+    root.fire('pointerdown', id, x, y);
+    frame();
+  };
+  const up = (id: number, x: number, y: number) => {
+    root.fire('pointerup', id, x, y);
+    frame();
+  };
+  const move = (id: number, x: number, y: number) => root.fire('pointermove', id, x, y);
+  return { fx, root, frame, down, move, up };
+}
+
+describe('touch: a tap off the open route panel closes it', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** the Spike Drill: C opens and closes the panel (`playWheelFrame`) */
+  function panelRig() {
+    const input = new FakeInput();
+    const panel = sheet();
+    const step = () => {
+      if (input.consumePress('KeyC')) panel.open = !panel.open;
+    };
+    return { input, panel, ...controlsRig(input, {}, step, panel) };
+  }
+
+  it('a finger on the stick closes it and starts the run', () => {
+    const r = panelRig();
+    r.down(1, 60, 330);
+    expect(r.panel.open).toBe(false);
+    r.move(1, 60, 330 - TOUCH.stickRadius * 2);
+    expect(r.input.stick.sprint).toBe(true);
+    r.up(1, 60, 200);
+    expect(r.panel.open).toBe(false);
+  });
+
+  it('JUMP, HIT and another chip close it and do their own job', () => {
+    for (const [button, key] of [
+      ['jump', 'Space'],
+      ['hit', 'Mouse0'],
+      ['d2', 'Digit2'],
+    ]) {
+      const r = panelRig();
+      const { x, y } = SCREEN[button];
+      r.down(1, x, y);
+      expect(r.panel.open, button).toBe(false);
+      expect(r.input.isDown(key), button).toBe(true);
+      r.up(1, x, y);
+      expect(r.input.isDown(key), button).toBe(false);
+      expect(r.panel.open, button).toBe(false);
+    }
+  });
+
+  it('a drag on the empty court closes it and aims', () => {
+    const r = panelRig();
+    r.down(1, 560, 140);
+    expect(r.panel.open).toBe(false);
+    r.move(1, 600, 140);
+    expect(r.input.mouseDX).toBeGreaterThan(0);
+  });
+
+  it('ROUTES closes it in one tap and opens it in the next, and a tap off a closed panel opens nothing', () => {
+    const r = panelRig();
+    const { x, y } = SCREEN.play;
+    r.down(1, x, y);
+    r.up(1, x, y);
+    expect(r.panel.open).toBe(false);
+    // its own press of C and no second one (two in different frames would open it again)
+    expect(r.input.log).toEqual(['+KeyC', '-KeyC']);
+    r.down(2, 560, 140);
+    r.up(2, 560, 140);
+    expect(r.panel.open).toBe(false);
+    r.down(3, x, y);
+    r.up(3, x, y);
+    expect(r.panel.open).toBe(true);
+  });
+
+  it('a second thumb closes it while the first is still on ROUTES', () => {
+    const r = panelRig();
+    r.panel.open = false;
+    r.down(1, SCREEN.play.x, SCREEN.play.y);
+    expect(r.panel.open).toBe(true);
+    r.down(2, SCREEN.jump.x, SCREEN.jump.y);
+    expect(r.panel.open).toBe(false);
+    r.up(1, SCREEN.play.x, SCREEN.play.y);
+    expect(r.panel.open).toBe(false);
+  });
+
+  it('a tap or a scroll on the panel leaves it open', () => {
+    const r = panelRig();
+    r.down(1, 250, 150);
+    r.up(1, 250, 150);
+    expect(r.input.log).toEqual(['+Digit2', '-Digit2']);
+    r.down(2, 250, 280);
+    r.move(2, 250, 220);
+    r.up(2, 250, 220);
+    expect(r.panel.top).toBe(60);
+    expect(r.panel.open).toBe(true);
+  });
+
+  it('CAM in a replay changes the view and no more: any other key would end the replay', () => {
+    const r = panelRig();
+    r.fx.replaying = true;
+    r.down(1, SCREEN.replay.x, SCREEN.replay.y);
+    expect(r.input.log).toEqual(['+KeyR']);
+  });
+});
+
+describe('touch: a tap off the open play wheel closes it', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** the Setter Drill with the wheel open, and what the game does with it each frame (`playWheelFrame`) */
+  function wheelRig() {
+    const input = new FakeInput();
+    const wheel = wheelHost();
+    const g = Object.assign(wheel, { called: [] as number[], modeId: 'setter', position: 'S' });
+    const at = wheel.wheelAt;
+    wheel.wheelAt = (x, y) => g.wheelOpen && at(x, y);
+    const step = () => {
+      const pressed = input.consumePress('KeyC');
+      const released = input.consumeRelease('KeyC');
+      if (!g.wheelOpen || pressed) {
+        if (pressed) g.wheelOpen = !g.wheelOpen;
+        g.sel = -1;
+        return;
+      }
+      let pick = [0, 1, 2, 3].find((i) => input.consumePress(`Digit${i + 1}`)) ?? -1;
+      if (pick < 0 && g.sel >= 0 && (released || input.consumePress('Mouse0'))) pick = g.sel;
+      if (pick < 0) return;
+      g.called.push(pick);
+      g.wheelOpen = false;
+    };
+    // (the Setter Drill's chips: the hitters, and PLAY)
+    const mode = { setterPicks: () => ['OH', 'MB', 'OPP', 'PIPE'] };
+    return { input, g, ...controlsRig(input, Object.assign(g, { mode }), step) };
+  }
+
+  it('the stick, JUMP, HIT and a hitter chip close it, call no play and do their own job', () => {
+    for (const [button, key] of [
+      ['jump', 'Space'],
+      ['hit', 'Mouse0'],
+      ['d2', 'Digit2'],
+    ]) {
+      const r = wheelRig();
+      const { x, y } = SCREEN[button];
+      r.down(1, x, y);
+      expect(r.g.wheelOpen, button).toBe(false);
+      // (the press is still there for the drill: the wheel did not take the chip's number as a play)
+      expect(r.input.peekPress(key), button).toBe(true);
+      r.up(1, x, y);
+      expect(r.g.wheelOpen, button).toBe(false);
+      expect(r.g.called, button).toEqual([]);
+    }
+    const r = wheelRig();
+    r.down(1, 60, 330);
+    r.move(1, 60, 330 - TOUCH.stickRadius * 2);
+    expect(r.g.wheelOpen).toBe(false);
+    expect(r.input.stick.sprint).toBe(true);
+    expect(r.g.called).toEqual([]);
+  });
+
+  it('a second thumb closes it while the first is still on PLAY, and letting go of PLAY calls nothing', () => {
+    const r = wheelRig();
+    r.g.wheelOpen = false;
+    r.down(1, SCREEN.play.x, SCREEN.play.y);
+    expect(r.g.wheelOpen).toBe(true);
+    r.down(2, SCREEN.jump.x, SCREEN.jump.y);
+    expect(r.g.wheelOpen).toBe(false);
+    r.up(1, SCREEN.play.x, SCREEN.play.y);
+    expect(r.g.wheelOpen).toBe(false);
+    expect(r.g.called).toEqual([]);
+  });
+
+  it('PLAY closes it with its own press of C', () => {
+    const r = wheelRig();
+    r.down(1, SCREEN.play.x, SCREEN.play.y);
+    r.up(1, SCREEN.play.x, SCREEN.play.y);
+    expect(r.g.wheelOpen).toBe(false);
+    expect(r.input.log).toEqual(['+KeyC', '-KeyC']);
+  });
+
+  it('a finger that points at a play still calls it, whatever the other thumb touches', () => {
+    // on the wheel
+    const r = wheelRig();
+    r.down(1, 470, 200);
+    r.down(2, 60, 330);
+    expect(r.g.wheelOpen).toBe(true);
+    expect(r.input.stick.active).toBe(true);
+    r.up(1, 470, 200);
+    expect(r.g.called).toEqual([1]);
+    // holding PLAY, slid onto a play
+    const h = wheelRig();
+    h.g.wheelOpen = false;
+    h.down(1, SCREEN.play.x, SCREEN.play.y);
+    h.move(1, 470, 200);
+    h.down(2, SCREEN.jump.x, SCREEN.jump.y);
+    expect(h.g.wheelOpen).toBe(true);
+    h.up(1, 470, 200);
+    expect(h.g.called).toEqual([1]);
+  });
+
+  it('a play let go of in the same frame as the next touch is still called', () => {
+    const r = wheelRig();
+    r.down(1, 470, 200);
+    r.root.fire('pointerup', 1, 470, 200);
+    r.root.fire('pointerdown', 2, SCREEN.jump.x, SCREEN.jump.y);
+    r.frame();
+    expect(r.g.called).toEqual([1]);
+    // holding PLAY: letting go is the release of C
+    const h = wheelRig();
+    h.g.wheelOpen = false;
+    h.down(1, SCREEN.play.x, SCREEN.play.y);
+    h.move(1, 470, 200);
+    h.root.fire('pointerup', 1, 470, 200);
+    h.root.fire('pointerdown', 2, SCREEN.jump.x, SCREEN.jump.y);
+    h.frame();
+    expect(h.g.called).toEqual([1]);
+  });
+
+  it('HIT calls the play that is lit, as the mouse button does', () => {
+    const r = wheelRig();
+    // (a thumb that was already aiming as the wheel opened has pulled it to a play)
+    r.g.sel = 2;
+    r.down(1, SCREEN.hit.x, SCREEN.hit.y);
+    expect(r.g.called).toEqual([2]);
+    expect(r.g.wheelOpen).toBe(false);
   });
 });
 
