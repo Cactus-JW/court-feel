@@ -9,20 +9,8 @@ import { playLevel, poolCards, type LevelCard, type TeamCard } from './levelProb
 // the facts that hold by a wide margin; `npm run levels` plays an hour a level on four seeds and
 // prints the whole card, for tuning)
 describe('a league against your team (all-AI Mini Rally, 900 s a level, your slot a Pro stand-in)', () => {
-  const played = new Map<string, LevelCard>();
-  /** the runs of `level` on these dice, pooled (one played for another test is not played again) */
-  const runs = (level: 'rec' | 'pro', seeds: number[]) =>
-    poolCards(
-      seeds.map((seed) => {
-        const key = `${level} ${seed}`;
-        const card = played.get(key) ?? playLevel(level, 900, seed);
-        played.set(key, card);
-        return card;
-      }),
-    );
-  const HOUR = [7, 2024, 11, 99];
-  const rec = runs('rec', [7]);
-  const pro = runs('pro', [7]);
+  const rec = playLevel('rec', 900, 7);
+  const pro = playLevel('pro', 900, 7);
   const share = (n: number, of: number) => (of ? n / of : 0);
   // (a light hit is played as a tip contact, so the card's `tips` are the attacks played soft: tips
   // and light hits)
@@ -80,9 +68,7 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   });
 
   it('a Rec hitter who cannot hit a ball sets it back over with the hands, and somebody plays it', () => {
-    // (about seven in a run, none at all in one of twelve)
-    const { yours, theirs } = runs('rec', HOUR);
-    expect(theirs.setOvers + yours.setOvers).toBeGreaterThan(0);
-    expect(theirs.setOverDrops + yours.setOverDrops).toBe(0);
+    expect(rec.theirs.setOvers + rec.yours.setOvers).toBeGreaterThan(0);
+    expect(rec.theirs.setOverDrops + rec.yours.setOverDrops).toBe(0);
   });
 });
