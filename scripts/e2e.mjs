@@ -1373,6 +1373,32 @@ phase('probes');
       await ctx.close();
     }
   }
+  // a script added to the page by someone else (Cloudflare's analytics) and stopped by an ad blocker: the game plays on
+  {
+    const what = "a blocked script that is not the game's: the game comes up and is not loaded again";
+    const { ctx, p } = await newHeldPage({ viewport: { width: 1280, height: 720 } });
+    let loads = 0;
+    let blocked = 0;
+    await p.route('https://static.cloudflareinsights.com/**', (route) => (blocked++, route.abort('blockedbyclient')));
+    await p.route(
+      (u) => u.pathname === '/',
+      async (route) => {
+        loads++;
+        const response = await route.fetch();
+        const added = '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js"></script></body>';
+        await route.fulfill({ response, body: (await response.text()).replace('</body>', added) });
+      },
+    );
+    try {
+      await comeUp(p, '', () => window.__court && window.__menu && document.readyState === 'complete');
+      const note = await p.evaluate(() => !!document.querySelector('#load-again'));
+      check(blocked === 1 && loads === 1 && !note, what, { blocked, loads, note });
+      await closeIdle(ctx, p);
+    } catch (e) {
+      check(false, what, { blocked, loads, error: String(e).split('\n')[0] });
+      await ctx.close();
+    }
+  }
   // a crash in play: the crash screen keeps the keyboard and mouse (no pause menu or pointer lock behind it)
   r = await probe('crash screen', '?mode=spike&pos=OH');
   try {
