@@ -600,6 +600,13 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   // and light hits)
   const soft = (t: TeamCard) => share(t.tips, t.attacks);
   const kills = (t: TeamCard) => share(t.kills, t.attacks);
+  /** the level card's hour of a level: its first seed here and three more, 900 s each, pooled (played once, for the facts one seed is too few for) */
+  const hours = new Map<LevelCard, LevelCard>();
+  const hour = (first: LevelCard) => {
+    let h = hours.get(first);
+    if (!h) hours.set(first, (h = poolCards([first, ...[2024, 11, 99].map((seed) => playLevel(first.level, 900, seed))])));
+    return h;
+  };
 
   it('a Rec side plays soft far more often than a Pro one (tips and light hits), and hardly ever hits out or into the net', () => {
     // (on all four seeds of the level card, an hour a level: one seed is about 60 attacks a side, and
@@ -608,7 +615,6 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
     // 2.1 times as often. Rec on its tips alone (16%) is below Pro (20%): its hitters play light hits
     // in place of many tips (`AI.lightHit`). Rec's errors are judged on the same hour: 5 of 263, where
     // one error more or less is under half a point)
-    const hour = (first: LevelCard) => poolCards([first, ...[2024, 11, 99].map((seed) => playLevel(first.level, 900, seed))]);
     const recHour = hour(rec);
     expect(soft(recHour.theirs)).toBeGreaterThan(2 * soft(hour(pro).theirs));
     expect(share(recHour.theirs.errors, recHour.theirs.attacks)).toBeLessThan(0.05);
@@ -619,15 +625,18 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   });
 
   it('against a Rec side a decent hit scores: their block is small and soft and their diggers shank it', () => {
-    // (your slot is a Pro stand-in: it hits as well as it can. You attack about 15 to 20 times in one
-    // run, and one run in six or so then kills under 60% by luck. Over 48 runs it is 71% to 73%, so an hour)
-    const you = poolCards([rec, ...[2024, 11, 99].map((seed) => playLevel('rec', 900, seed))]).you;
-    expect(share(you.kills, you.attacks)).toBeGreaterThan(0.6);
-    expect(share(you.kills, you.attacks)).toBeGreaterThan(share(pro.you.kills, pro.you.attacks));
-    // (hardly ever stuffed. The level card has Rec at about 2%: a block that is late and soft still meets
-    // a ball now and then)
-    expect(you.stuffed / you.attacks).toBeLessThan(0.1);
-  }, 60_000);
+    // (your slot is a Pro stand-in: it hits as well as it can. On the level card's hour, four seeds:
+    // one seed is 8 to 18 attacks of yours, where one kill moves the share 6 to 13 points, and over
+    // twelve seeds the dice alone put it anywhere from 53% to 89%, two of them under 60% (on
+    // 15e4194, seed 7 at 8 of 13). The hour there: 37 kills of 54 attacks, 69%; Pro's 25 of 50)
+    const recHour = hour(rec);
+    const proHour = hour(pro);
+    expect(share(recHour.you.kills, recHour.you.attacks)).toBeGreaterThan(0.6);
+    expect(share(recHour.you.kills, recHour.you.attacks)).toBeGreaterThan(share(proHour.you.kills, proHour.you.attacks));
+    // (hardly ever stuffed: about 50 attacks of yours in the hour, so one stuff is 2%. The level card
+    // has Rec at about 2%: a block that is late and soft still meets a ball now and then)
+    expect(recHour.you.stuffed / recHour.you.attacks).toBeLessThan(0.1);
+  }, 300_000);
 
   it('at Rec both teams pass well: most sets are in system', () => {
     expect(share(rec.yours.inSystem, rec.yours.sets)).toBeGreaterThan(0.6);

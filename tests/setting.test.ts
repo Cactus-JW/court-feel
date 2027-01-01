@@ -834,7 +834,8 @@ describe('the timed set (real contact system)', () => {
     expect(miss({ far: 1, spin: 2.5 })).toBeLessThan(far * 1.05);
     // and the same at every level: a level never softens your own touch
     expect(miss({ far: 1, ai: tuningFor('rec', 'yours') })).toBeCloseTo(far, 6);
-  });
+    // seven runs of 24 sets: 1.7 to 3.2 s in CI
+  }, 30_000);
   it('the ball sits in the hands while the bar fills: the set leaves setLoad after the ball reaches them', () => {
     const r = setRep({ key: 'OH' });
     expect(r.setT - r.T).toBeGreaterThan(TIMING.setLoad - 2 * DT);

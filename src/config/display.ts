@@ -85,6 +85,8 @@ export const BALL_LOOK = {
 
 /** how the arena is drawn and lit (never how the game plays) */
 export const ARENA = {
+  /** a floor without its boards is their average colour, read off the painted texture at this size (texels a side) */
+  averageSide: 64,
   /** the floor mirrors the players, the net and the boards */
   reflection: {
     /** how bright the mirror image is at a grazing angle, and the fraction of that seen straight down */
@@ -97,9 +99,17 @@ export const ARENA = {
     max: 1.1,
     /** a board this rough (as 1 / roughness) shows no mirror image at all */
     roughFade: 0.9,
+    /** the roughness of a floor drawn without its sheen, for its mirror image: what the boards have on average */
+    plainRough: 0.45,
   },
   /** the stands: a lower tier behind the boards, a walkway, an upper tier on a balcony (metres) */
   bowl: {
+    /** with fewer seats left empty than this (fraction), the crowd hides the chairs: a lower graphics level leaves them out */
+    hidesSeats: 0.2,
+    /** the chairs are drawn in blocks this long (m) along each side: those out of the picture are left out */
+    seatBlock: 8,
+    /** the crowd painted on one picture (Very low): its light as a share of a real fan's, as it has no dark gaps between them, and the fewest empty places in it (fraction) */
+    painted: { light: 0.72, gaps: 0.1 },
     /** from the edge of the free zone to the front wall of the stands */
     setback: COURT.standsSetback,
     /** rows, how deep each is, how much higher than the one in front, and the height of the front row */
@@ -170,6 +180,13 @@ export const ARENA = {
 
 /** how the athletes are drawn (never how they play) */
 export const CHARACTER = {
+  /** no part of a body is further than this from its hips, however it is posed (heights; tests/character.test.ts adds up the bones) */
+  reach: 0.85,
+  /**
+   * how finely a body is sculpted (`Picture.bodyDetail`) for its shadow and its image in the floor, which are too soft
+   * to show more: compared by eye at High in four venues
+   */
+  unseenDetail: 0.35,
   /** soft light on the edges of a figure that face up and away from the camera (0 = off) */
   rim: 0.55,
   /**
@@ -651,11 +668,17 @@ export const CHARACTER = {
    * balance (`free`, of the height, from the shoulder), and the trunk tipped `lean` rad away from
    * the net, the net shoulder lifted. From coaching (JVA, Art of Coaching, Steve Pike) and
    * Giannelli's back flick on film; the angles by eye.
+   *
+   * The dump at the top of a jump (`CONTACT.dump`) is the other hand's, the one away from the net
+   * (the left, for a setter facing the left pin): `palm.dump` is behind the ball on the court side
+   * and over it, to push it across and down, the fingers up and towards the net (`dumpFingers`).
+   * No lean. The same arm, hand shape and follow-through as the one-hand set; the angles by eye.
    */
   oneHand: {
     window: [0.04, 0.45, 0.02] as const,
-    palm: { front: [0.1, -0.85, -0.45] as const, back: [0.1, -0.85, 0.3] as const },
+    palm: { front: [0.1, -0.85, -0.45] as const, back: [0.1, -0.85, 0.3] as const, dump: [0.8, 0.45, -0.2] as const },
     fingers: [0, 0.35, -1] as const,
+    dumpFingers: [-0.5, 0.85, 0.1] as const,
     free: { out: 0.28, up: -0.03, fwd: 0.08 },
     lean: 0.22,
   },
