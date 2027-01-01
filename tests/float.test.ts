@@ -294,7 +294,8 @@ describe('serving a float', () => {
     // and it does not all land in one place
     const xs = runs.map((r) => r.ball.x);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(0.4);
-  });
+    // a hundred jump floats: 1.6 to 3.9 s in CI
+  }, 30_000);
 
   it("the AI's float still never misses: whatever way it breaks, it clears the tape and lands in", () => {
     const rand = dice(2024);

@@ -71,7 +71,7 @@ export interface PancakePlan {
  * held back, and how much of the push is measured to the ball (0-1; the rest is all the leg has). Pure.
  */
 export function planPancake(
-  body: { pos: Floor; vel: Floor; height: number; hand: 1 | -1 },
+  body: { pos: Floor; vel: Floor; height: number; hand: 1 | -1; refSide: 1 | -1 },
   yaw: number,
   ball: Floor & { t: number },
   turn: number,
@@ -114,7 +114,7 @@ export function planPancake(
     if (T < P.down || T > P.stays - 2 / SIM.hz) miss += 1;
     if (miss >= best.miss - P.solve.near) continue;
     // (nor one whose slide the boards or a post stop first)
-    if (!diverClear(feet.x + f.x * go, feet.z + f.z * go, f, diveFront(H, T, true), H)) miss += 1;
+    if (!diverClear(feet.x + f.x * go, feet.z + f.z * go, f, diveFront(H, T, true), H, body.refSide)) miss += 1;
     if (miss < best.miss - P.solve.near) Object.assign(best, { yaw: way, wait: w, side, to, miss });
     // (under it is there: nobody is held back for a better one)
     if (best.miss <= CONTACT.pancake.under / 2) break;

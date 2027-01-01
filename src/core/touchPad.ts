@@ -18,6 +18,8 @@ import type { Stick } from './input';
  *   in the air    any touch on the right half is the HIT button (the thumb
  *                 does not have to find it after the jump), and rolling the
  *                 thumb from JUMP onto HIT without lifting takes off and winds up.
+ *                 JUMP alone stays JUMP while a lesson waits for the jump: time is
+ *                 stopped until it is held, so a thumb that let go has to be able to.
  */
 export type PadButton =
   | 'jump'
@@ -57,6 +59,8 @@ export type SlideWay = 'left' | 'right' | 'up' | 'down';
 export interface PadContext {
   /** the athlete is loading a jump or in the air */
   airborne(): boolean;
+  /** the lesson's jump is still to be held (its clock waits for it, in the load too): JUMP stays JUMP */
+  asksJump(): boolean;
   /** a hands-up press would play the ball rather than block: set it, or take their ball with the hands. It loads no jump */
   wantsSet(): boolean;
   /** the key of the shape the player's block has (null: the plain block), or undefined when they are not blocking */
@@ -155,7 +159,7 @@ export class TouchPad {
     const right = x >= this.ctx.width() * 0.5;
     const air = this.ctx.airborne();
     // airborne: the right half is the HIT button (JUMP included: the thumb is still there after the takeoff)
-    if (air && TOUCH.airHitAnywhere && right && (button === null || button === 'jump')) button = 'hit';
+    if (air && TOUCH.airHitAnywhere && right && (button === null || (button === 'jump' && !this.ctx.asksJump()))) button = 'hit';
     // a drag on empty space aims from the first pixel; a press on a button gets a dead zone first
     const p: PadPointer = {
       id,

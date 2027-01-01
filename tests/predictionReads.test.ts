@@ -91,7 +91,8 @@ describe('where the ball is going does not depend on who looks, or when', () => 
       expect(watched.touches, `read ${reads}`).toEqual(alone.touches);
       expect(watched.outcomes, `read ${reads}`).toEqual(alone.outcomes);
     }
-  });
+    // three 20 s Mini Rallies: 2.3 to 4.3 s in CI
+  }, 30_000);
 
   it('a brain is told the same of a spun serve whether or not somebody looked before it', () => {
     for (const step of [1, 2, 9, 31, 63]) {

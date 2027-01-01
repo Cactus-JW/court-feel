@@ -205,6 +205,7 @@ export class SceneMarkers implements DrillMarkers {
         opacity,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         polygonOffset: true,
         polygonOffsetFactor: -4,
         polygonOffsetUnits: -4,
