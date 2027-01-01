@@ -49,6 +49,7 @@ import { DebugGizmos } from '../fx/debugGizmos';
 import { SceneMarkers } from '../fx/drillMarkers';
 import type { BallEnv } from '../physics/ball';
 import { AthleteView } from '../character/athleteView';
+import { castHitStyle, yourHitStyle } from '../character/hitCast';
 import { makeKit } from '../character/kits';
 import type { Kit } from '../character/rig';
 import { wheelPlays } from '../game/playbook';
@@ -372,6 +373,7 @@ export class Game implements AiHost {
       keyPressed: (code) => this.keyPressed(code),
       notePress: (err, contactT) => this.notePress(err, contactT),
       autoJumpSet: () => this.settings.autoJumpSet,
+      autoRun: () => this.autoRun,
       approachAssist: () => this.settings.approachAssist,
       placed: (yaw, snapped) => this.userPlaced(yaw, snapped),
     });
@@ -424,6 +426,21 @@ export class Game implements AiHost {
         () => this.fx.fromOutside,
       ),
     );
+    // ...with the ball in your hands before a serve, which first person doesn't draw
+    const { mesh } = this.ballView;
+    this.fx.replay.addChannel({
+      size: 4,
+      write: (o, i) => {
+        const h = this.eyes && this.offScreen && this.holds(this.me, this.offScreen);
+        o.set(h ? [h.x, h.y, h.z, 1] : [0, 0, 0, 0], i);
+      },
+      read: (d, a, b, u) => {
+        if (!d[a + 3] || !this.fx.fromOutside) return;
+        const to = d[b + 3] ? b : a;
+        mesh.position.set(lerp(d[a], d[to], u), lerp(d[a + 1], d[to + 1], u), lerp(d[a + 2], d[to + 2], u));
+        mesh.visible = true;
+      },
+    });
     // ...and the antennae and the net's top, which the ball moves (through `this.arena`: a new venue builds a new one)
     this.fx.replay.addChannel({
       size: this.arena.shapeSize,
@@ -511,6 +528,7 @@ export class Game implements AiHost {
     let kit: Kit = makeKit(a.team, a.role === 'L', seed);
     if (kitKind === 'coach') kit = { ...kit, jersey: 0x4a4f5c, jerseyTrim: 0x9aa0ad, shorts: 0x2a2d35, socks: 0x2a2d35, pads: 0x2a2d35 };
     const v = new AthleteView(a, kit, this.picture);
+    this.castHit(a, v);
     this.views.set(a, v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.scene.add(v.root);
@@ -543,15 +561,36 @@ export class Game implements AiHost {
 
   /** the camera went into your eyes, or out of them: your two bodies change places, each in the middle of what it was doing */
   private swapBodies(mine: AthleteView): void {
-    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, this.picture);
+    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, this.picture, mine.rig);
     if (!this.offScreen) this.hearSteps(next);
     next.rig.mesh.layers.enable(REFLECT_LAYER);
+    next.hit.technique = mine.hit.technique;
     this.scene.remove(mine.root);
     this.scene.add(next.root);
     this.views.set(this.me, next);
     this.fx.replay.swapView(mine, next);
     this.offScreen = mine;
     this.eyes = !this.eyes;
+  }
+
+  /**
+   * Which game this is, for how everyone else hits in it (hitCast.ts): the looks only, so not off the simulation's dice.
+   * Dealt by whoever starts a game for a person (main.ts), never here: the same play is drawn the same (scripts/trace.mjs).
+   */
+  gameLooks = 0;
+
+  /** how this athlete hits: yours as you picked it, anyone else's dealt out for this game */
+  private castHit(a: Athlete, v: AthleteView): void {
+    const { hand, hitStyles } = this.settings;
+    if (a === this.me) {
+      v.hit.technique = yourHitStyle(a.role, hand, hitStyles);
+      if (this.offScreen) this.offScreen.hit.technique = v.hit.technique;
+    } else
+      v.hit.technique = castHitStyle(
+        a.role,
+        this.athletes.filter((x) => x !== this.me && x !== a && x.role === a.role).length,
+        this.gameLooks,
+      );
   }
 
   removeAthlete(a: Athlete): void {
@@ -595,6 +634,11 @@ export class Game implements AiHost {
     return this.seat.walking;
   }
 
+  /** the player's toss sets off the run-up under it (a trial: `?run=mine` keeps it theirs; so does a serve lesson, which teaches it) */
+  get autoRun(): boolean {
+    return !this.tutorial.serving && !/[?&]run=mine/.test(location.search);
+  }
+
   /** the player's approach assist, for the lesson's lines */
   get approachAssist(): number {
     return this.settings.approachAssist;
@@ -635,6 +679,8 @@ export class Game implements AiHost {
     const me = this.me;
     me.hand = handSign(this.settings.hand);
     this.rig.shoulderSide = me.hand;
+    const view = this.views.get(me);
+    if (view) this.castHit(me, view);
     const st = bodyStats(me.role, this.settings.bodies[me.role]);
     if (st.height === me.stats.height && st.jump === me.stats.jump && st.power === me.stats.power) return;
     const h = me.height;
@@ -650,6 +696,7 @@ export class Game implements AiHost {
     if (!old) return;
     this.disposeView(old);
     const v = new AthleteView(a, old.kit, this.picture);
+    this.castHit(a, v);
     this.hearSteps(v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.views.set(a, v);
@@ -858,9 +905,12 @@ export class Game implements AiHost {
       // the lesson's together rep: the coach aims it too (deep, down the hitter's line). Aiming comes later.
       if (this.tutorial.ownsButtons())
         return out.set(a.pos.x, 0, -a.side * (this.tutorial.serving ? TUTORIAL.serveAimDepth : TUTORIAL.aimDepth));
-      const from = a.action && a.action.kind === 'swing' ? a.action.contactPoint : a.pos;
+      const swing = a.action?.kind === 'swing' ? a.action : null;
+      const from = swing ? swing.contactPoint : a.pos;
+      // (a serve tapped is still a serve)
+      const soft = swing?.tip && this.contact.serving !== a ? swing.shot : undefined;
       const look = this.sim.seatOf(a)?.intent ?? this.user.intent;
-      return aimTargetFromLook(from.x, from.z, look.yaw, look.pitch, look.firstPerson, a.side, out);
+      return aimTargetFromLook(from.x, from.z, look.yaw, look.pitch, look.firstPerson, a.side, out, soft);
     }
     return out.copy(a.aiAim);
   }
@@ -883,7 +933,7 @@ export class Game implements AiHost {
         let sub =
           ev.grade === 'Miss' || set
             ? ev.note
-            : `${kmh.toFixed(0)} km/h${pw}${ev.note ? ' · ' + ev.note : ''}${ev.where ? ' · ' + ev.where : ''}${ev.tip ? ' · tip' : ''}`;
+            : `${kmh.toFixed(0)} km/h${pw}${ev.note ? ' · ' + ev.note : ''}${ev.where ? ' · ' + ev.where : ''}${ev.shot === 'roll' ? ' · roll shot' : ev.tip ? ' · tip' : ''}`;
         if (this.tutorial.active) sub = this.tutorial.gradeSub(ev.grade, sub);
         this.hud.showGrade(ev.grade, sub, set && ev.perfect, ev.kind === 'pass' || ev.kind === 'dig');
       }
@@ -1521,6 +1571,20 @@ export class Game implements AiHost {
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
   private _aim = new THREE.Vector3();
 
+  /** the ball in a server's hands (null: in nobody's, or the simulation's is in play) */
+  private inHands(): { x: number; y: number; z: number } | null {
+    for (const [a, v] of this.views) {
+      const h = this.holds(a, v);
+      if (h) return h;
+    }
+    return null;
+  }
+
+  /** ...in this one's */
+  private holds(a: Athlete, v: AthleteView): { x: number; y: number; z: number } | null {
+    return !this.ball.active || this.ball.state.rest || a.action?.kind === 'toss' ? v.heldBall : null;
+  }
+
   render(realDt: number, draw = true): void {
     if (this.userViewDirty) this.rebuildUserView();
     const alpha = this.accum / (1 / SIM.hz);
@@ -1554,6 +1618,7 @@ export class Game implements AiHost {
       v.netTop = this.env.netTop;
       v.update(animDt, tr);
     }
+    this.ballView.held = this.inHands();
     this.ballView.update(realDt, this.simTime, this.env);
     this.fx.update(animDt);
     this.rig.ballPos = this.ball.active ? this.ball.rpos : null;

@@ -248,9 +248,11 @@ export const CHARACTER = {
    * A folded elbow stops with the wrist `fold` of an upper arm from the shoulder (150 degrees): a hand going past closer than that threw
    * the elbow across. A shoulder blade is lifted at `shoulder` rad/s: it went up 11 cm in a frame for a block. A foot swings through at
    * `foot` m/s at least (`cross`: a blocker's crossover), faster with the run: one setting off slid 27 cm to its place in the stride in a frame. A leg goes easy from
-   * `knee` of its length on and never locks
+   * `knee` of its length on and never locks. A first ball's hands turn at `turn` rad/s at most: they went over by more than 90
+   * degrees in a frame on the way up to a float in half of the receptions. Nor does a foot in a dive: one that went straight into
+   * it from a block's landing was thrown round by up to 143 degrees in a frame.
    */
-  limbs: { hand: 14, elbow: 14, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
+  limbs: { hand: 14, elbow: 14, turn: 26, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
   /**
    * How an AI player's body is drawn turning. The play turns it at once, at full speed from the first step (`PLAYER.bodyTurnMax`),
    * and changes its mind: 22 times a minute a player went one way and straight back, and started or stopped a turn dead 75 times
@@ -478,6 +480,7 @@ export const CHARACTER = {
    *    Drawn in the "firm" shape, a hand was half that wide and a ball's width showed between the
    *    thumbs where the simulation's hands stop it.
    */
+  // (serve: a serving hand, flat and open, the fingers spread wide; serveBall: the same hand on the ball, laid a little round it)
   hand: {
     relaxed: { knuckle: 0.35, mid: 0.5, spread: 0.05, cup: 0, thumbOut: 0, thumbCurl: 0.15 },
     firm: { knuckle: 0.04, mid: 0.06, spread: 0.2, cup: 0, thumbOut: 0.2, thumbCurl: 0.05 },
@@ -488,6 +491,8 @@ export const CHARACTER = {
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
     block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0 },
+    serve: { knuckle: 0.02, mid: 0.06, spread: 0.55, cup: 0, thumbOut: 0.9, thumbCurl: 0 },
+    serveBall: { knuckle: 0.32, mid: 0.16, spread: 0.55, cup: 0.06, thumbOut: 0.9, thumbCurl: 0.1 },
     /**
      * one hand under a ball (the one-hand set): spread, the fingers curled up round its underside, the
      * pads of the three long fingers on it, the thumb and little finger round its sides
@@ -515,9 +520,74 @@ export const CHARACTER = {
    * block, the hands come down this far outside the shoulders halfway down (straight down past a
    * shoulder, a folded elbow went into the net). Those were set by eye on rendered blocks. `wristOut` (m):
    * the wrist is this far out from under the hand's middle: an open thumb reaches further than the little
-   * finger, and the two then end at the edges of the simulation's hand.
+   * finger, and the two then end at the edges of the simulation's hand. `bend` (rad): a wrist goes no further back than this
+   * (66 degrees, a wrist's own limit is 60 to 75) as the arms fold, in a block that went for a tip or hid its hands. The elbows come down
+   * later than the hands then, and the palms stayed square to the net: bent back up to 143 degrees with the body a little turned
+   * (MatusGib, 2027-01-01: on our own serve "your palms go back at a weird angle").
    */
-  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01 },
+  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01, bend: 1.15 },
+  /**
+   * A tip's or a roll shot's hand from your own eyes (the drawn body has `HIT_FORM.soft`): up at the ball within `up` s of the tap and
+   * waiting, the wrist laid back by `laid` (rad); after it the hand `stays` s, going on `after` (up, ahead: body heights), then `falls`;
+   * the wrist goes over in `wrist` s, a little for a tip and right over the ball for a roll (rad). In both views: a tip's ball is met by
+   * the finger pads, this share of the hand up from the wrist (`pads`), and a soft hand is behind the ball and `under` its middle
+   * by this much (a spike's is over it: `palmOverTop`)
+   */
+  softHand: {
+    pads: 0.82,
+    under: 0.5,
+    up: 0.13,
+    laid: 0.3,
+    stays: 0.12,
+    falls: 0.24,
+    after: [0.01, 0.03] as [number, number],
+    wrist: 0.12,
+    tip: 0.25,
+    roll: 1.05,
+  },
+  /**
+   * A joust's hands (src/game/joust.ts): they lie on the ball for as long as the simulation has it held. Where a palm is
+   * on it, from its middle: `out` to its own side with two hands, up (`y`) and back towards the body (`z`). At first
+   * `under` and behind it; from `turn` (the share of the hold) whoever wins it turns the hands over the top (`over`), whoever loses is
+   * bent back (`back`), a sweep goes round to the ball's inner side (`sweep`: `in` from the middle of the court), and a ball
+   * carried is in a palm below it (`carry`). The fingers point up, and ahead by `ahead` once the hand is over. They
+   * are up there `up` s after the buttons. After it, `follow`: how far (m) they go on with the push, a sweep or against
+   * a lost one, over `time`; the hands let go from `off[0]` to `off[1]` s after
+   */
+  joust: {
+    up: 0.12,
+    out: 0.55,
+    under: { y: -0.35, z: 1 },
+    over: { y: 0.8, z: 0.5 },
+    back: { y: -0.1, z: 1 },
+    sweep: { in: 0.95, y: 0.2, z: 0.45 },
+    carry: { y: -0.8, z: 0.6 },
+    turn: [0.35, 1] as [number, number],
+    ahead: 0.7,
+    follow: { won: 0.24, down: 0.8, sweep: 0.4, lost: 0.14, time: 0.18 },
+    off: [0.08, 0.34] as [number, number],
+    elbow: [0.75, -0.55, -0.3] as [number, number, number],
+  },
+  /**
+   * A blocker's hands on a tip they hit down (`BLOCK.slam`), `out` to their own side of it with two. How far round it from behind
+   * (degrees: 0 the palm straight behind it and the fingers up, 90 on top of it and the fingers ahead): they get there at `round[0]`, are at
+   * `round[1]` by the time it leaves (`turn` s; only `least` of the way for a ball level with the fingertips, all of it `room` m under
+   * them) and wrap over to `round[2]` after it, fingers down. They go on `follow.down` m with it and `follow.over` m on, over `time`, no
+   * lower than `tape` m over the net. The trunk folds `crunch` rad with them, over `fold` s. They are the falling-apart block's again from `off[0]` to `off[1]` s after
+   */
+  slam: {
+    up: 0.1,
+    out: 0.5,
+    round: [10, 70, 112] as [number, number, number],
+    turn: 0.07,
+    least: 0.45,
+    room: 0.18,
+    follow: { down: 0.4, over: 0.1, time: 0.12 },
+    tape: 0.08,
+    crunch: 0.24,
+    fold: [0.12, 0.4] as [number, number],
+    off: [0.1, 0.26] as [number, number],
+  },
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,
@@ -1093,6 +1163,113 @@ export const CHARACTER = {
     long: 0.06,
   },
   /**
+   * A first ball taken with the hands (an overhand receive, `CONTACT.handsPass`), as the body shows it
+   * (src/character/fingerMotion.ts). Cosmetic only (docs/adr/0008). Lengths in body heights, angles rad, times s from the touch.
+   *
+   * It is not a set: the ball comes fast and flat, not down onto a player who waits for it. So the hands are closer together
+   * and further out in front, the wrists stiff, the touch short, and it is the legs that put the forehead behind the ball:
+   * down in a deep squat to a low one, a knee on the floor to a short one, up on the toes and back to a deep one. By eye off
+   * men's film, frame by frame: FIPAV's coaching reel of the overhand receive (nine receptions, side on and from the front, in
+   * slow motion), with the ball about 0.33 m from the forehead, 55 to 62 degrees up, and the arms pushing out along about 60.
+   *
+   * - `window`, `palm`, `give`, `reach`, `push`, `spread`, `hold`, `relax`...: the hands' part, what `set` has for a set. They wait
+   *   in front of the forehead, wherever that is, and the legs take them to the ball: only over the last `meet` s (from, until) do
+   *   they go to the very spot. The arms finish `along` of the way round to the line the ball left on, from the shoulders.
+   *   They reach out for it, up the way it comes, by `give` m, and bring it in to the forehead over `giveLead` s ("we need to make sure
+   *   we're picking up the ball early", Four Athletes, Tips for Hand Passing a Volleyball: close up, from the front).
+   *   `elbows`: how wide they are, of a set's. They come up past each other `apart` to their own sides, and hands the ball gets
+   *   to too early go on up through the touch at `catchUp` m/s. They have the ball for `held` s and go with it
+   *   (`BALL.inHands`: where it is drawn then). The push starts fast and dies away (`ease`: 1 is even).
+   * - `wait`: the hands do not wait for the press. They come `up` as the ball comes over, between `from` and `by` s before it is there
+   *   (eased at `rate`), as every passer in the film has them; so one who is late has only the last bit to go. They come up apart, each
+   *   in front of its own shoulder and `at` from it (to its side, up, ahead), the elbows `pole`, higher for one to be met over the head
+   *   (`over` at most), and only in the `last` of it (`from`, `by`) into the window at the forehead: never through each other or over the
+   *   eyes. They are there `upBy` s before the ball, whenever it was read.
+   * - `trunk`: how far it leans forward at the touch, for a ball at the chin and for one over the head (`heights`); `ahead` more
+   *   for one that is short (he lunges to it upright), `run` more on the run, over the front leg, and `behind` less, a little, for one that is
+   *   deep: his weight goes on back and a step catches it (`PLAYER.handsFall`), nobody hangs there leaning (each from none to all of it by where the ball is, `short`, `deep`).
+   * - `drops`, `hips`: how far up and down, and back and ahead, the legs take the hips. `slide`: the hips' part of the way over
+   *   to a ball at a side (`most` at most), the trunk tipping after it for the rest (`tip` at most); `turn`: the chest round to
+   *   where the ball is to go (`turnMax`).
+   * - One going down to a knee starts up `kneels` s after the touch. Anyone else goes
+   *   through the touch in one movement: lowest `from` s before it, `dip` under where it is met and the trunk `bow` further
+   *   forward, on the way up as it is played, tall (`top`) by `up` s, or `late` s out of the deepest squat. Then he stands easy
+   *   (`rest`, by `easy` s) with the trunk `after` forward, his weight `on` ahead of his feet.
+   * - `base`: the feet, `foot` out to each side, one `ahead` of the other and both under his weight, `weight` of the way from the
+   *   hips to the shoulders (`at` from his spot at most), turned out `toes`; the one behind `heel` up as he
+   *   pushes. To a short ball the front foot goes to `under` behind it; from a deep one the back foot goes `back` behind it, under
+   *   his weight. Once it is played the hips go no further back than `sits` behind the foot behind.
+   * - `soft`: how much of the hit of a platform there is: fingers give, they are not knocked away.
+   */
+  fingers: {
+    change: 0.14,
+    window: { up: 0.25, fwd: 0.14, raise: 0.23, raiseYours: 0.17, out: 0.3 },
+    wait: {
+      from: 0.6,
+      by: 0.3,
+      up: 1,
+      at: [0.01, 0.01, 0.16] as const,
+      pole: [0.75, -1, -0.15] as const,
+      over: 0.06,
+      rate: 9,
+      last: { from: 0.32, by: 0.1, at: [-0.03, 0.13, 0.15] as const },
+    },
+    elbows: 0.55,
+    palm: {
+      at: [0.7, -0.3, -0.7] as const,
+      fingers: [-0.8, 1, 0] as const,
+      off: 0.008,
+      load: [-0.05, -0.05, 0.03] as const,
+    },
+    wrist: { backFace: 0.2, inward: 0.3, max: [0.95, 1.2] as const },
+    upBy: 0.03,
+    meet: { from: 0.2, by: 0.02 },
+    along: 0.6,
+    apart: 0.07,
+    catchUp: 6,
+    held: 0.042,
+    give: 0.11,
+    giveLead: 0.07,
+    reach: [0.16, 0.3] as const,
+    straight: 0.97,
+    straightFrom: [0.3, 0.8] as const,
+    push: [0.2, 0.26] as const,
+    ease: 2,
+    slow: 5,
+    fast: 9,
+    backUp: 0.75,
+    spread: 0.05,
+    hold: [0.03, 0.14] as const,
+    relax: 0.36,
+    trunk: [0.2, -0.03] as const,
+    heights: [0.88, 1.06] as const,
+    ahead: -0.04,
+    run: 0.26,
+    behind: 0.08,
+    short: [0.12, 0.32] as const,
+    deep: [0.06, -0.2] as const,
+    drops: [-0.02, 0.265] as const,
+    hips: [-0.135, 0.13] as const,
+    slide: 0.8,
+    most: 0.4,
+    tip: 0.32,
+    turn: 0.25,
+    turnMax: 0.35,
+    from: 0.22,
+    kneels: 0.7,
+    dip: 0.045,
+    bow: 0.16,
+    top: -0.012,
+    up: 0.3,
+    late: 0.55,
+    rest: 0.025,
+    easy: 0.9,
+    after: 0.06,
+    on: 0.03,
+    base: { foot: 0.125, ahead: 0.1, weight: 0.5, at: [-0.155, 0.06] as const, toes: 0.16, heel: 0.5, under: 0.05, back: 0.17, sits: 0.02 },
+    soft: 0.5,
+  },
+  /**
    * A dig that is not on the platform, and the way out of a hard one (src/character/digMotion.ts). Cosmetic only
    * (docs/adr/0008): which way a ball is dug and whether the digger goes down are the simulation's
    * (`CONTACT.highDig`, `PLAYER.digFall`). Lengths in body heights, angles rad, times s from the touch.
@@ -1185,7 +1362,7 @@ export const CHARACTER = {
     /**
      * The feet in a fall: up again from `up` s (saved, to the floor). To a side: the near foot no nearer than `under`, its toes
      * turned out, the far leg `straight` at the most, its `heel` up, then `stand` from the other. Back: a step
-     * to `back` behind where the body comes to rest at `first` s and the other foot after it at `second`, to stand `stagger` apart. Forward: the front foot a step ahead (`front`), the shins `shin` back
+     * to `back` behind where the body comes to rest (`hands` times it out of a ball taken with the hands) at `first` s and the other foot after it at `second`, to stand `stagger` apart. Forward: the front foot a step ahead (`front`), the shins `shin` back
      * from the hips, the feet up on their toes (`toe`). A step takes `step` s; a foot pulled along the floor follows at `drag` (1/s).
      */
     feet: {
@@ -1198,6 +1375,7 @@ export const CHARACTER = {
       first: 0.02,
       second: 0.4,
       back: 0.18,
+      hands: 1.1,
       stagger: 0.05,
       front: 0.12,
       shin: 0.235,
@@ -1487,6 +1665,8 @@ export const CHARACTER = {
     fingers: 0.035,
     above: 0.04,
     reachPerHeight: 1.6,
+    /** ...in a spike's follow-through: the arm comes down fast, and is on its way back sooner */
+    reachHit: 0.4,
     pastPost: 0.25,
     /**
      * Feet and knees and the centre line: the toes stop `toes` (m) short of it and the middle of the knee
@@ -1503,6 +1683,18 @@ export const CHARACTER = {
     headLever: 0.36,
   },
   /**
+   * A dive on one arm (`PLAYER.pancake`; the body is in diveMotion.ts). Off men's film, frame by frame (an NAIA final in slow motion
+   * from the side, a libero running sideways, an academy's demonstration at full speed) and what coaches say with it: the arm goes out
+   * along the floor and not down onto it, the hand flat, open and palm down, there before the ball. The other hand is on the floor
+   * under the chest first, its elbow bent, and takes the fall; the arm stays out as the body slides, then both hands push up.
+   *
+   * - `brace`: the other hand starts for the floor this long (s) into it. `from`: how high (body heights) the reaching one starts.
+   * - `hold`: the arm stays out this long (s) after the touch (with no touch until `PLAYER.pancake.stays`).
+   * - `bend`, `roll` (rad): the trunk bends to put that shoulder ahead, and turns onto it, off the propped arm's side.
+   * - `middle`: the ball lands this far along the hand, wrist to fingertips.
+   */
+  pancake: { brace: 0.16, from: 0.3, hold: 0.3, bend: 0.2, roll: 0.2, middle: 0.45 },
+  /**
    * Ducking under the net out wide (`duckMotion.ts`): the top of the head comes under the net's bottom
    * band by `clear` (m). The knees take up to `drop` body heights of it (a deep, running crouch, as low
    * as a pass), the trunk the rest, leaning forward, never more than `lean` rad (the head stays upright,
@@ -1516,6 +1708,26 @@ export const CHARACTER = {
    * the head down (`duckMotion.ts`). Together they are the whole lean. By eye.
    */
   trunkLean: { spine: 0.55, chest: 0.45 },
+  /**
+   * How the body takes a serve's pose (`SERVE_FORM`): the share of the trunk's arch in the chest and in the pelvis
+   * (the lower back has the rest); how quickly the legs go to their pose off the floor, at first and `legIn` s later
+   * (1/s), and a knee back ahead from where the swing had it; the share of the way a knee goes from the hips' facing to its
+   * foot's; how long (s) the hitting hand takes to go loose, and how long after the hit (s: a frame) it is still put
+   * on the ball; how far ahead the eyes look at the least (share of the way to the ball). A lean forward is `fold`: the
+   * share of it the hips and the chest take, most of it at the hips. By eye, on film strips.
+   */
+  serve: {
+    chest: 0.35,
+    hips: 0.22,
+    fold: [0.62, 0.12],
+    legRate: [14, 60],
+    legIn: 0.16,
+    turnRate: 12,
+    knee: 0.55,
+    offHand: 0.6,
+    meet: 0.008,
+    lookAhead: 0.4,
+  },
 };
 
 export const FX = {
@@ -1656,8 +1868,9 @@ export const FX = {
    * ball's and a hard spike's). `sound` is the thump's power at each end; the ball squashes `squash` of its
    * diameter on the arms (13 ms on them, measured: it is seen as it leaves); your own camera nods `nod`
    * (rad), drops `drop` (m) and shakes `shake`: the arms take most of it, so far less than a spike's.
+   * A pancake is never softer than `pancake` of the way there: the hand slaps the floor under it.
    */
-  passHit: { soft: 7, hard: 27, sound: [0.35, 1.25] as const, squash: 0.2, nod: 0.012, drop: 0.018, shake: 0.22 },
+  passHit: { soft: 7, hard: 27, sound: [0.35, 1.25] as const, squash: 0.2, nod: 0.012, drop: 0.018, shake: 0.22, pancake: 0.55 },
   shakePerfect: 0.75,
   shakeGood: 0.35,
   shakeBlock: 0.6,
@@ -1786,4 +1999,6 @@ export const AUDIO = {
    * `over` of the load again.
    */
   setLoad: { f0: 392, f1: 784, gain: 0.035, start: 0.35, over: 0.4 },
+  /** a tip's sound at another pitch (1: the tip's): a roll shot's palm, the hands meeting on a joust's ball, and the ball squeezed out of it */
+  softTouch: { roll: 0.75, meet: 0.55, joust: 0.85 },
 };

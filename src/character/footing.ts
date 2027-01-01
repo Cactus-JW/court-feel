@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { CHARACTER } from '../config';
 import { approach, clamp, clamp01, damp, lerp, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { RigDims } from '../game/proportions';
+import { hypot2, hypot3 } from '../physics/hypot';
 
 /**
  * A foot on the floor stays where it is (`CHARACTER.footing`). A foot is kept as the place it stands,
@@ -38,6 +39,9 @@ export interface FootState {
   out: number;
   /** how far up (rad) a pass has its heel, its ankle bent as far as it goes */
   bent: number;
+  /** where its knee points (world), and by how much instead of ahead (0..1): a leg a serve swings */
+  knee: V;
+  kneeW: number;
   /** the step under way is a step on the spot (`CHARACTER.rhythm`): drawn only, never heard, and it keeps its own small offset */
   onSpot: boolean;
   /** it is not heard */
@@ -96,7 +100,7 @@ export function turnFoot(f: FootState, d: Sole, way: number, dt: number): void {
 /** how far (m) the ankle is from the hip with the foot rolled to `pitch` */
 function legAt(f: FootState, d: Sole, hip: V, pitch: number): number {
   const r = rolled(d, pitch);
-  return Math.hypot(f.plant.x - Math.sin(f.yaw) * r.on - hip.x, f.plant.y + r.up - hip.y, f.plant.z - Math.cos(f.yaw) * r.on - hip.z);
+  return hypot3(f.plant.x - Math.sin(f.yaw) * r.on - hip.x, f.plant.y + r.up - hip.y, f.plant.z - Math.cos(f.yaw) * r.on - hip.z);
 }
 
 /**
@@ -151,7 +155,7 @@ export function clearance(f: FootState, H: number): number {
 
 /** no further than `reach` from (x, z) along the floor */
 export function within(p: V, x: number, z: number, reach: number): void {
-  const near = Math.min(1, Math.max(0, reach) / Math.max(Math.hypot(p.x - x, p.z - z), 1e-3));
+  const near = Math.min(1, Math.max(0, reach) / Math.max(hypot2(p.x - x, p.z - z), 1e-3));
   p.x = x + (p.x - x) * near;
   p.z = z + (p.z - z) * near;
 }
@@ -164,7 +168,7 @@ export function footReach(d: RigDims, hipY: number): number {
 
 /** how long (s) until a foot in the air is down: a leg comes through only so fast */
 export function stepLeft(f: FootState): number {
-  return (1 - f.u) * Math.max(f.dur, Math.hypot(f.to.x - f.from.x, f.to.z - f.from.z) / CHARACTER.footing.fastest);
+  return (1 - f.u) * Math.max(f.dur, hypot2(f.to.x - f.from.x, f.to.z - f.from.z) / CHARACTER.footing.fastest);
 }
 
 /**
@@ -185,9 +189,9 @@ export function swingFoot(f: FootState, d: RigDims, hip: V, vel: V, want: V, way
   f.to.lerp(want, damp((F.aim * (1 - s)) / Math.max(s, 1e-3), dt));
   const reach = footReach(d, hip.y);
   const left = stepLeft(f);
-  within(f.to, hip.x + vel.x * left, hip.z + vel.z * left, reach - F.early * Math.hypot(vel.x, vel.z));
+  within(f.to, hip.x + vel.x * left, hip.z + vel.z * left, reach - F.early * hypot2(vel.x, vel.z));
   // (its step cut short, the foot in the air is not stopped for it: it is brought to its new spot in the time it has left)
-  const moved = k * Math.hypot(f.to.x - x, f.to.z - z);
+  const moved = k * hypot2(f.to.x - x, f.to.z - z);
   if (f.u < 1 && moved > F.shift * dt) {
     f.to.x = x + ((f.to.x - x) * F.shift * dt) / moved;
     f.to.z = z + ((f.to.z - z) * F.shift * dt) / moved;

@@ -292,15 +292,21 @@ export class BlockSteps {
   }
 
   /** the feet (their ankles) as they are drawn now, taken over from the body's other ways of moving */
-  take(feet: { x: number; y: number; z: number; pitch: number; yaw: number }[], now: number): void {
-    feet.forEach((f, i) => {
+  take(feet: readonly { cur: { x: number; y: number; z: number }; pitch: number; yaw: number }[], now: number): void {
+    for (let i = 0; i < 2; i++) {
+      const f = feet[i];
       const o = this.feet[i];
       const p = this.pitched(f.pitch);
-      const up = Math.max(0, f.y - this.d.ankleY - p.up);
-      const down = up < CHARACTER.blockRun.onFloor * this.H;
-      const [x, z] = [f.x + Math.sin(f.yaw) * p.on, f.z + Math.cos(f.yaw) * p.on];
-      Object.assign(o, { x, z, y: up, pitch: f.pitch, yaw: f.yaw, down, since: now, as: 'side', land: now, u: 1 });
-    });
+      o.x = f.cur.x + Math.sin(f.yaw) * p.on;
+      o.z = f.cur.z + Math.cos(f.yaw) * p.on;
+      o.y = Math.max(0, f.cur.y - this.d.ankleY - p.up);
+      o.pitch = f.pitch;
+      o.yaw = f.yaw;
+      o.down = o.y < CHARACTER.blockRun.onFloor * this.H;
+      o.since = o.land = now;
+      o.as = 'side';
+      o.u = 1;
+    }
   }
 
   /** the ankle over a foot with its heel up (turning about the ball) or its toes up (about the heel): how far on and how far up from a flat foot's (m) */
