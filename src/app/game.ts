@@ -49,6 +49,7 @@ import { DebugGizmos } from '../fx/debugGizmos';
 import { SceneMarkers } from '../fx/drillMarkers';
 import type { BallEnv } from '../physics/ball';
 import { AthleteView } from '../character/athleteView';
+import { castHitStyle, yourHitStyle } from '../character/hitCast';
 import { makeKit } from '../character/kits';
 import type { Kit } from '../character/rig';
 import { wheelPlays } from '../game/playbook';
@@ -527,6 +528,7 @@ export class Game implements AiHost {
     let kit: Kit = makeKit(a.team, a.role === 'L', seed);
     if (kitKind === 'coach') kit = { ...kit, jersey: 0x4a4f5c, jerseyTrim: 0x9aa0ad, shorts: 0x2a2d35, socks: 0x2a2d35, pads: 0x2a2d35 };
     const v = new AthleteView(a, kit, this.picture);
+    this.castHit(a, v);
     this.views.set(a, v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.scene.add(v.root);
@@ -559,15 +561,36 @@ export class Game implements AiHost {
 
   /** the camera went into your eyes, or out of them: your two bodies change places, each in the middle of what it was doing */
   private swapBodies(mine: AthleteView): void {
-    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, this.picture);
+    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, this.picture, mine.rig);
     if (!this.offScreen) this.hearSteps(next);
     next.rig.mesh.layers.enable(REFLECT_LAYER);
+    next.hit.technique = mine.hit.technique;
     this.scene.remove(mine.root);
     this.scene.add(next.root);
     this.views.set(this.me, next);
     this.fx.replay.swapView(mine, next);
     this.offScreen = mine;
     this.eyes = !this.eyes;
+  }
+
+  /**
+   * Which game this is, for how everyone else hits in it (hitCast.ts): the looks only, so not off the simulation's dice.
+   * Dealt by whoever starts a game for a person (main.ts), never here: the same play is drawn the same (scripts/trace.mjs).
+   */
+  gameLooks = 0;
+
+  /** how this athlete hits: yours as you picked it, anyone else's dealt out for this game */
+  private castHit(a: Athlete, v: AthleteView): void {
+    const { hand, hitStyles } = this.settings;
+    if (a === this.me) {
+      v.hit.technique = yourHitStyle(a.role, hand, hitStyles);
+      if (this.offScreen) this.offScreen.hit.technique = v.hit.technique;
+    } else
+      v.hit.technique = castHitStyle(
+        a.role,
+        this.athletes.filter((x) => x !== this.me && x !== a && x.role === a.role).length,
+        this.gameLooks,
+      );
   }
 
   removeAthlete(a: Athlete): void {
@@ -656,6 +679,8 @@ export class Game implements AiHost {
     const me = this.me;
     me.hand = handSign(this.settings.hand);
     this.rig.shoulderSide = me.hand;
+    const view = this.views.get(me);
+    if (view) this.castHit(me, view);
     const st = bodyStats(me.role, this.settings.bodies[me.role]);
     if (st.height === me.stats.height && st.jump === me.stats.jump && st.power === me.stats.power) return;
     const h = me.height;
@@ -671,6 +696,7 @@ export class Game implements AiHost {
     if (!old) return;
     this.disposeView(old);
     const v = new AthleteView(a, old.kit, this.picture);
+    this.castHit(a, v);
     this.hearSteps(v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.views.set(a, v);
@@ -879,9 +905,12 @@ export class Game implements AiHost {
       // the lesson's together rep: the coach aims it too (deep, down the hitter's line). Aiming comes later.
       if (this.tutorial.ownsButtons())
         return out.set(a.pos.x, 0, -a.side * (this.tutorial.serving ? TUTORIAL.serveAimDepth : TUTORIAL.aimDepth));
-      const from = a.action && a.action.kind === 'swing' ? a.action.contactPoint : a.pos;
+      const swing = a.action?.kind === 'swing' ? a.action : null;
+      const from = swing ? swing.contactPoint : a.pos;
+      // (a serve tapped is still a serve)
+      const soft = swing?.tip && this.contact.serving !== a ? swing.shot : undefined;
       const look = this.sim.seatOf(a)?.intent ?? this.user.intent;
-      return aimTargetFromLook(from.x, from.z, look.yaw, look.pitch, look.firstPerson, a.side, out);
+      return aimTargetFromLook(from.x, from.z, look.yaw, look.pitch, look.firstPerson, a.side, out, soft);
     }
     return out.copy(a.aiAim);
   }
@@ -904,7 +933,7 @@ export class Game implements AiHost {
         let sub =
           ev.grade === 'Miss' || set
             ? ev.note
-            : `${kmh.toFixed(0)} km/h${pw}${ev.note ? ' · ' + ev.note : ''}${ev.where ? ' · ' + ev.where : ''}${ev.tip ? ' · tip' : ''}`;
+            : `${kmh.toFixed(0)} km/h${pw}${ev.note ? ' · ' + ev.note : ''}${ev.where ? ' · ' + ev.where : ''}${ev.shot === 'roll' ? ' · roll shot' : ev.tip ? ' · tip' : ''}`;
         if (this.tutorial.active) sub = this.tutorial.gradeSub(ev.grade, sub);
         this.hud.showGrade(ev.grade, sub, set && ev.perfect, ev.kind === 'pass' || ev.kind === 'dig');
       }

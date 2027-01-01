@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, MATCH, PLAYER, SIM, type AiTuning, type PositionId, type ServeKind } from '../src/config';
+import { AI, BALL, COURT, MATCH, PLAYER, SERVE_KINDS, SIM, type AiTuning, type PositionId, type ServeKind } from '../src/config';
 import { tuningFor } from '../src/core/level';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
 import type { Athlete } from '../src/game/athlete';
-import type { TouchKind } from '../src/game/ballEntity';
+import type { Touch, TouchKind } from '../src/game/ballEntity';
 import { idleIntent } from '../src/game/intent';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { LANES, laneFor, SETTER_SPOT, setterTouchY } from '../src/game/plays';
 import { Rotation } from '../src/game/rotation';
 import { makeBall, stepBall, type V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
+import { ServerBrain } from '../src/ai/server';
 import { SetterBrain } from '../src/ai/setter';
-import { digsIt, SLOTS, type Slot } from '../src/ai/team';
+import { digsIt, SLOTS, type Slot, type TeamAI } from '../src/ai/team';
 import { headlessGame } from './headlessGame';
 import { DT, scene, type Formation } from './scene';
 
@@ -986,8 +987,8 @@ describe('moving with the play: the situations (Mini Rally)', () => {
     t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: -2.5, y: 2.4, z: 3.8 }, 4.8, L);
     t.run(AI.setterRead + 0.2);
     expect(t.team.read?.call).toBe('out');
-    const lane = laneFor('OPP', 1);
-    expect(t.brain('OPP').hitter!.holdSpot!.z).toBeCloseTo(lane.sz + AI.sit.outDeep, 9);
+    const h = t.brain('OPP').hitter!;
+    expect(h.holdSpot!.z).toBeCloseTo(h.start.z + AI.sit.outDeep, 9);
     // in system they wait at their approach start
     const good = homeTeam();
     good.team.place('offense');
@@ -1180,6 +1181,25 @@ describe('running a ball down (Mini Rally)', () => {
       AI.dive.anyway = keep;
     }
     expect(dived).toBe(true);
+  });
+});
+
+describe('a hitter who sets a high ball back over (Mini Rally)', () => {
+  it('the ball is theirs until it is down: they do not let the arms go for a low touch', () => {
+    const t = homeTeam();
+    t.place('offense');
+    const OH = t.team.players.get('OH1')!;
+    t.touch('set', 1, { x: 1, y: 2.2, z: 2 }, { x: OH.pos.x, y: BALL.radius, z: OH.pos.z - 1 }, 5, t.team.players.get('S')!);
+    t.team.setFor = OH;
+    // (the pass: the set is counted on the next step)
+    t.team.touches = 1;
+    t.brain('OH1').hitter!.setOver = t.ball.lastTouch;
+    const low: string[] = [];
+    t.run(2.5, () => {
+      if (t.ball.inPlay && t.ball.vel.y < 0 && t.ball.pos.y < 1) low.push(t.brain('OH1').job);
+    });
+    expect(low.length).toBeGreaterThan(5);
+    expect(new Set(low)).toEqual(new Set(['free']));
   });
 });
 
@@ -2735,11 +2755,106 @@ describe('a jump serve is read off the toss (Mini Rally)', () => {
     for (const slot of ['S', 'MB', 'OPP'] as const) expect(t.brain(slot).spot, slot).toEqual(t.team.formSpot('receive', slot));
   });
 
-  it('for a float they stay where they are, and for a jump float too: it is a float off a run-up', () => {
+  it('for a float the passers who mean to take it high with the hands step up, and for a jump float too; the others stay', () => {
     for (const kind of ['float', 'jumpFloat'] as const) {
       const t = tossed(kind);
       expect(t.team.jumpServe, kind).toBe(false);
-      for (const slot of SLOTS) expect(t.brain(slot).spot, `${kind} ${slot}`).toEqual(t.team.formSpot('receive', slot));
+      // (made up at the toss: here one of the three means to stay on the platform)
+      t.brain('OH2').high = false;
+      t.brain('OH1').high = t.brain('L').high = true;
+      t.run(0.02);
+      for (const slot of SLOTS) {
+        const book = t.team.formSpot('receive', slot);
+        const up = slot === 'OH1' || slot === 'L' ? AI.sit.floatUp[kind] : 0;
+        expect(t.brain(slot).spot.x, `${kind} ${slot}`).toBeCloseTo(book.x, 6);
+        expect(t.brain(slot).spot.z, `${kind} ${slot}`).toBeCloseTo(book.z - up, 6);
+      }
+    }
+  });
+});
+
+describe('a passer who has stepped up for a float is there to take it with the hands (Mini Rally)', () => {
+  // (MatusGib, 2026-12-25: "if you move forward, you should never then move backward to receive your platform")
+  it.each([
+    [21, 22],
+    [23, 24],
+  ])(
+    'nobody who stepped up goes back again to pass it on the platform, and most take it with the hands (rallies %i, %i)',
+    (...seeds) => {
+      const real = ServerBrain.prototype.serve;
+      let turn = 0;
+      ServerBrain.prototype.serve = function (to, from) {
+        return real.call(this, to, from, turn++ % 2 ? 'jumpFloat' : 'float');
+      };
+      const went: { hands: boolean; back: number; what: string }[] = [];
+      for (const seed of seeds) {
+        let served: Touch | null = null;
+        let over = false;
+        /** the nearest to the net each of them has been since the serve was hit (m) */
+        const nearest = new Map<Athlete, number>();
+        const g = headlessGame('rally', 'L', seed, {
+          autoUser: true,
+          watch: {
+            contact: (e) => {
+              const a = e.athlete;
+              const mode = g.mode as MiniRally;
+              const brain = (a.side === 1 ? mode.home : mode.away).brains.get(a);
+              if (served && a.side !== served.side && (e.kind === 'pass' || e.kind === 'dig') && brain?.high) {
+                const back = a.pos.z * a.side - (nearest.get(a) ?? Infinity);
+                went.push({
+                  hands: e.form === 'hands',
+                  back,
+                  what: `${a.role}${a.side} (${seed}) at ${g.sim.simTime.toFixed(1)} s: ${back.toFixed(2)} m, ${e.form}`,
+                });
+              }
+              over ||= e.kind !== 'serve';
+            },
+            outcome: () => (over = true),
+          },
+        });
+        const { sim } = g;
+        for (let f = 0; f < 60 * 150; f++) {
+          g.frame(undefined, () => {
+            const lt = sim.ball.lastTouch;
+            if (lt?.kind === 'serve' && lt !== served) {
+              served = lt;
+              nearest.clear();
+            }
+            if (lt === served && served)
+              for (const a of sim.athletes) nearest.set(a, Math.min(nearest.get(a) ?? Infinity, a.pos.z * a.side));
+          });
+          if (!over) continue;
+          over = false;
+          (g.mode as MiniRally).restartRep();
+        }
+      }
+      ServerBrain.prototype.serve = real;
+      expect(went.length).toBeGreaterThan(20);
+      // (with the hands, back under one that is over their head is what the feet are for)
+      expect(went.filter((w) => !w.hands && w.back > AI.overhand.up.back + 0.1).map((w) => w.what)).toEqual([]);
+      expect(went.filter((w) => w.hands).length / went.length).toBeGreaterThan(0.6);
+    },
+    60_000,
+  );
+});
+
+describe('your own float, in the Serve Drill', () => {
+  it('its passers read it off your toss as they do in a rally: the ones who mean to take it with the hands step up', () => {
+    for (const kind of ['float', 'jumpFloat'] as const) {
+      const g = headlessGame('serve', 'OH', 3, { autoRun: true });
+      const drill = g.mode as unknown as { away: TeamAI; canServe(a: Athlete): boolean };
+      const me = g.sim.me;
+      g.frame({ ...idleIntent(), keys: [`Digit${SERVE_KINDS.indexOf(kind) + 1}`] });
+      let up = 0;
+      for (let n = 0; n < 4; n++) {
+        g.mode.restartRep();
+        for (let i = 0; i < 20 || !drill.canServe(me); i++) g.frame();
+        const deep = new Map([...drill.away.players.values()].map((a) => [a, Math.abs(a.pos.z)]));
+        g.frame({ ...idleIntent(), pressed: ['toss'], held: ['toss'] });
+        for (let i = 0; i < 60; i++) g.frame({ ...idleIntent(), held: i < 20 ? ['toss'] : [], released: i === 20 ? ['toss'] : [] });
+        for (const [a, was] of deep) if (drill.away.brains.get(a)!.high) up = Math.max(up, was - Math.abs(a.pos.z));
+      }
+      expect(up, kind).toBeGreaterThan(AI.sit.floatUp[kind] * 0.5);
     }
   });
 });
@@ -3223,7 +3338,7 @@ describe('between points (Mini Rally)', () => {
     let was = '';
     // (you as the libero: your team wins points too, so both sides serve)
     const h = play(
-      120,
+      240,
       (rally, phase, sim) => {
         const fresh = phase !== was;
         was = phase;
