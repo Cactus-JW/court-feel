@@ -376,8 +376,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
    attack). Spike, pass, block or set, or toss one up yourself (Q).
 2. **Spike Drill** — a coach tosses to the setter, the setter sets your lane.
    Score = timing grade + power (km/h) + kill + hitting the highlighted target
-   zone. A spot on the floor shows where your feet should be at contact (it
-   turns green when you are on it). As the middle
+   zone. A spike into the net or out scores nothing, as in a match: you still
+   see your timing, but it is their point. A spot on the floor shows where your
+   feet should be at contact (it turns green when you are on it). As the middle
    you hit a real quick: run in as the pass goes up and leave the floor as the
    setter touches the ball — the set is sent to where your hand will be at the
    top of your jump (jump late and the quick comes to the usual spot, too fast).

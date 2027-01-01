@@ -371,9 +371,12 @@ export const RECEIVE_DRILL = {
  *   lesson, 1dd9e8a, 2026-11-04). The coach's arm starts `toss` s into a rep and the ball leaves
  *   at `release`. A rep nobody ended is over `liveMax` s after the toss and the result
  *   stays up `result` s.
- * - `points`: by the grade of your contact (`perfect`, `good`, `other`), one for every km/h over
- *   `speedOver`, `kill` when it lands in their court and `onTarget` more inside the zone. A ball
- *   tooled off their block scores the grade plus `tooled` (ce94650).
+ * - `points`: a kill scores the grade of your contact (`perfect`, `good`, `other`), one for every
+ *   km/h over `speedOver`, `kill`, and `onTarget` more inside the zone. A ball tooled off their block
+ *   scores the grade plus `tooled` (ce94650). Your own error scores nothing (the owner, 2027-01-01):
+ *   a spike into the net, out or off an antenna is the other team's point. Turned down: keeping the
+ *   timing and speed points on an error, to reward the contact. A hard ball into the net then
+ *   outscored a soft one that landed in (a Perfect one scored +146). You still see your timing.
  * - `crowd`: `perfect` for a good kill off a full Perfect (`ContactEvent.perfect`: a Perfect that
  *   is not a tip and was at least half charged), `good` for any other good kill, and `other` for
  *   everything else.
