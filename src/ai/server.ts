@@ -1,11 +1,18 @@
 import * as THREE from 'three';
-import { COURT, SERVE, type AiTuning, type ServeKind } from '../config';
+import { COURT, PLAYER, SERVE, type AiTuning, type ServeKind } from '../config';
 import type { Rng } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import { ContactSystem } from '../game/contact';
 import { driveRun, planServe, runStyle, serveRoom, walksOn, type ServeRun } from '../game/serveRun';
 import { moveTo, netYaw, stop } from './brain';
+
+/** where an AI server starts a serve, m behind the end line, and how far of it they walk into the toss */
+export function serveFrom(a: Athlete, kind: ServeKind): { back: number; walkIn: number } {
+  const S = runStyle(kind);
+  const walkIn = S && S.walk > 0 ? a.ai.serve.jumpStep : 0;
+  return { back: S ? serveRoom(a, S, S.walk) + walkIn : SERVE[kind].back, walkIn };
+}
 
 /**
  * A server: walks behind the end line, tosses, and serves at a target through the normal
@@ -53,14 +60,20 @@ export class ServerBrain implements Brain {
     this.jump = kind !== 'float';
     // a jump server starts further back: the walk into the toss, the run-up and the toss forward take them to the line
     const S = runStyle(kind);
-    this.walkIn = S && S.walk > 0 ? this.ai.serve.jumpStep : 0;
-    this.back = S ? serveRoom(this.athlete, S, S.walk) + this.walkIn : SERVE[kind].back;
+    ({ back: this.back, walkIn: this.walkIn } = serveFrom(this.athlete, kind));
     this.toss = S ? { toss: 0, tossHigh: S.toss } : SERVE[kind];
     this.phase = 'walk';
     this.t = 0;
     this.run = null;
     this.swung = false;
     this.hitAt = Infinity;
+    // The run-up is planned for an ordinary plant (`planApproach`), so the body is given one: what
+    // a hitter's run inside left on it (`AI.insideRun`: more of the run kept through the plant)
+    // must not go into the serve. A middle who served in a match kept it, flew a metre past its
+    // own toss and the serve was taken again. (Turned down: taking the serve again sooner, and
+    // floats only for middles: the toss would still come down unhit, or the serve be taken away.)
+    this.athlete.plantCarry = PLAYER.plantCarry;
+    this.athlete.swingCarry = 0;
   }
 
   get spot() {
@@ -110,7 +123,7 @@ export class ServerBrain implements Brain {
       }
       case 'wait':
         stop(a, face);
-        if (this.t > this.ai.serve.wait && Math.abs(this.spot.z) - Math.abs(a.pos.z) < this.walkIn) {
+        if (this.walkIn > 0 && this.t > this.ai.serve.wait && Math.abs(this.spot.z) - Math.abs(a.pos.z) < this.walkIn) {
           // a jump server walks into the toss: the first step of the run-up comes before the ball leaves the hand
           a.cmd.moveZ = (-a.side * runStyle(this.kind)!.walk) / a.stats.shuffleSpeed;
           break;

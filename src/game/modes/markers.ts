@@ -65,6 +65,8 @@ export interface ApproachGuideState {
   spot: { x: number; z: number } | null;
   /** where the run starts: the arrows lead from here towards the spot (null: the spot alone) */
   from: { x: number; z: number } | null;
+  /** the hitter is still away from the start of that run: every arrow is lit, to show the way back to it (else those behind the feet go out) */
+  away: boolean;
   /** where the plant starts on that run (null: not known yet): the line to jump from */
   plant: { x: number; z: number } | null;
   /** the hitter's feet now */

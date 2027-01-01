@@ -20,11 +20,11 @@ import {
 } from '../plays';
 import type { ApproachLine } from '../tutorial';
 import type { AttackTarget } from '../approachAssist';
-import { runRings } from '../runCue';
+import { planFromStart, plantOf, runRings } from '../runCue';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, ShadowMark, ZoneMark } from './markers';
 import { Mode } from './mode';
-import { planApproach, planQuick, planToPoint, simulateApproach, type ApproachPlan } from '../approach';
+import { planApproach, planQuick, planToPoint, type ApproachPlan } from '../approach';
 import { BlockerBrain } from '../../ai/blocker';
 import { blockShadowOnCourt, HANDS_WIDTH, type HandSpan } from '../blockShadow';
 import type { RouteView } from '../routes';
@@ -441,6 +441,7 @@ export class SpikeDrill extends Mode {
       this.plannedHand = me.hand;
       const pred = g.ball.ensurePrediction(g.env);
       let plan: ApproachPlan | null = null;
+      let to: Exclude<AttackTarget, { kind: 'start' }> | null = null;
       if (lt.kind === 'feed' && !setter) {
         const tSet = pred.descendThrough(setterTouchY(this.setter), g.simTime);
         if (tSet > 0) {
@@ -448,7 +449,7 @@ export class SpikeDrill extends Mode {
           if (quick) {
             const spot = quickSpot(this.tmp.x, 1, play!.inFront);
             plan = planQuick(me, g.simTime, spot, tSet, 0, 0);
-            this.attack = { kind: 'quick', spot, tTakeoff: tSet, key: lt };
+            this.attack = to = { kind: 'quick', spot, tTakeoff: tSet, key: lt };
           } else {
             // where and when the set will meet you (the setter's solved arc)
             const y = attackHeight(me);
@@ -457,7 +458,8 @@ export class SpikeDrill extends Mode {
             const arc = solveApex({ ...this.tmp }, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, v);
             plan = planToPoint(me, g.simTime, contact, tSet + arc.T, 0, 0);
             // (a high ball's run is planned again off the set: the assist and the autopilot wait for it)
-            if (early) this.attack = { kind: 'point', contact, tc: tSet + arc.T, key: lt };
+            to = { kind: 'point', contact, tc: tSet + arc.T, key: lt };
+            if (early) this.attack = to;
           }
         }
         if (early) {
@@ -466,9 +468,14 @@ export class SpikeDrill extends Mode {
         }
       } else {
         plan = planApproach(me, pred, g.simTime, 0, 0);
-        this.attack = { kind: 'ball', key: lt };
+        this.attack = to = { kind: 'ball', key: lt };
       }
-      this.cued = !!plan && plan.error < RUN_RINGS.miss;
+      // you can't make it from where you stand: the rings keep the time of a run from its start, as in
+      // the Mini Rally (`RunCue`), so every set of the drill has the same hint
+      const reach = !!plan && plan.error < RUN_RINGS.miss;
+      const timed = reach || !to ? null : planFromStart(me, this.line.start, to, g.simTime, () => pred);
+      if (timed) plan = timed.plan;
+      this.cued = reach || !!timed;
       if (plan) {
         const l = this.line;
         l.tGo = plan.tStart;
@@ -478,8 +485,7 @@ export class SpikeDrill extends Mode {
         l.dirZ = plan.dir.z;
         l.yaw = plan.runYaw;
         // where that run plants: the line to jump from (the jump carries on to the spot)
-        const at = simulateApproach(me, g.simTime, plan.tStart, plan.tPress, plan.hold, plan.dir, plan.runYaw, plan.airYaw, plan.tPress);
-        l.plant = { x: at.pos.x, z: at.pos.z };
+        l.plant = timed?.plant ?? plantOf(me, plan, g.simTime);
       }
     }
     this.updateShadow();
@@ -527,6 +533,7 @@ export class SpikeDrill extends Mode {
         feet: g.me.rpos,
         pulse: 0,
         urge: g.tutorial.urgeRun(),
+        away: false,
         untilRun: fp ? null : rings.run,
         untilJump: fp ? null : rings.jump,
       },
