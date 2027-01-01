@@ -249,7 +249,8 @@ export const CHARACTER = {
    * the elbow across. A shoulder blade is lifted at `shoulder` rad/s: it went up 11 cm in a frame for a block. A foot swings through at
    * `foot` m/s at least (`cross`: a blocker's crossover), faster with the run: one setting off slid 27 cm to its place in the stride in a frame. A leg goes easy from
    * `knee` of its length on and never locks. A first ball's hands turn at `turn` rad/s at most: they went over by more than 90
-   * degrees in a frame on the way up to a float in half of the receptions.
+   * degrees in a frame on the way up to a float in half of the receptions. Nor does a foot in a dive: one that went straight into
+   * it from a block's landing was thrown round by up to 143 degrees in a frame.
    */
   limbs: { hand: 14, elbow: 14, turn: 26, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
   /**

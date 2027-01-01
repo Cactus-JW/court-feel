@@ -545,6 +545,8 @@ export class AthleteView {
     }
   }
 
+  /** which way each foot was turned in the last frame (all 0: not drawn yet), for one that hangs off a leg in a dive */
+  private readonly soleWas = [new THREE.Quaternion(0, 0, 0, 0), new THREE.Quaternion(0, 0, 0, 0)] as const;
   /** which way each hand pointed and faced last frame, on the body it belongs to */
   private readonly handWas = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
   /** a hand still turning after its touch: held to how fast one does until it has caught up */
@@ -1823,7 +1825,14 @@ export class AthleteView {
           const sat = this.pm.down ? this.pm.fallW * toFloor(this.pm.down.amount) : 0;
           f.bent = clamp(f.bent + over * damp(A.rate, dt), 0, lerp(A.most, A.sat, sat));
         } else f.bent = 0;
-        if (st === 'dive') this.toesUp(foot);
+        if (st === 'dive') {
+          this.toesUp(foot);
+          // (it turns no faster than a hand does: from a block's landing into a dive the knee it hangs from went over in one frame, and the foot with it)
+          const was = this.soleWas[i];
+          const now = foot.getWorldQuaternion(_cq2);
+          const most = CHARACTER.limbs.turn * dt;
+          if (was.lengthSq() > 0 && was.angleTo(now) > most) setWorldQuat(foot, _cq1.copy(was).rotateTowards(now, most));
+        }
         worst = Math.min(worst, shin.getWorldPosition(_t3).z * side);
       }
       return worst;
@@ -1849,6 +1858,8 @@ export class AthleteView {
         solve();
       }
     }
+    B.footL.getWorldQuaternion(this.soleWas[0]);
+    B.footR.getWorldQuaternion(this.soleWas[1]);
   }
 
   /** at the net, on the floor or over it: the feet and the knees stay on their own side */
