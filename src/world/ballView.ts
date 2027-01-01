@@ -92,7 +92,14 @@ export class BallView {
     pinGeo.translate(0, 0.5, 0);
     this.markerPin = new THREE.Mesh(
       pinGeo,
-      new THREE.MeshBasicMaterial({ color: ball.markerColor, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({
+        color: ball.markerColor,
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+      }),
     );
     this.markerPin.renderOrder = 4;
     scene.add(this.markerPin);
