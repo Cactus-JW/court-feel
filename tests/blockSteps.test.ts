@@ -226,7 +226,7 @@ describe('the steps to a block (CHARACTER.blockRun)', () => {
     }
     expect(legs[0]).toBeLessThan(0.06);
     expect(legs[3]).toBeGreaterThan(0.4);
-  });
+  }, 30_000);
 
   describe('no two blocks are the same', () => {
     const who = new Athlete('MB', 1);

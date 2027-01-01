@@ -561,7 +561,7 @@ export class Game implements AiHost {
 
   /** the camera went into your eyes, or out of them: your two bodies change places, each in the middle of what it was doing */
   private swapBodies(mine: AthleteView): void {
-    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, this.picture);
+    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, this.picture, mine.rig);
     if (!this.offScreen) this.hearSteps(next);
     next.rig.mesh.layers.enable(REFLECT_LAYER);
     next.hit.technique = mine.hit.technique;

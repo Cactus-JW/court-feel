@@ -1853,8 +1853,9 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the unit tests, trace runs and end-to-end checks that hold it, or says
   `manual` and why. The test fails when something that exists has no entry, and
   when an entry names a check that is not there.
-* Levels of play (docs/adr/0018): `tests/levels.test.ts` (part of `npm test`)
-  holds the levels table (each number in one facet, `LEVEL_ORDER`: which way
+* Levels of play (docs/adr/0018): `tests/levels.test.ts` and the long rallies
+  beside it, `tests/levels.*.test.ts` (part of `npm test`),
+  hold the levels table (each number in one facet, `LEVEL_ORDER`: which way
   every tuned number goes from Rec to Pro, so a new override needs a direction),
   each team's own tuning (your team passes and digs at Pro, nothing writes `AI`)
   and a few league facts from seeded all-AI rallies (a Rec side plays soft far
