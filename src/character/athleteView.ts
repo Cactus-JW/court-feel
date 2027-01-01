@@ -37,7 +37,7 @@ import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoo
 import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, softReach, twoBoneIK } from './ik';
 import { armUnderBall, knock, PassMotion, platformReach } from './passMotion';
-import { buildRig, type BoneName, type Kit, type Rig } from './rig';
+import { buildRig, type BodyLook, type BoneName, type Kit, type Rig } from './rig';
 import {
   newSetStyle,
   setAfter,
@@ -420,12 +420,13 @@ export class AthleteView {
   constructor(
     public athlete: Athlete,
     readonly kit: Kit,
+    look?: BodyLook,
   ) {
     this.H = athlete.height;
     this.serve = new ServeMotion(athlete, this.H);
     this.hit = new HitMotion(athlete, this.H);
     this.mo = this.serve;
-    this.rig = buildRig(this.H, kit);
+    this.rig = buildRig(this.H, kit, look);
     this.root = this.rig.root;
     this.steps = new BlockSteps(athlete, this.H);
     const mkArm = (): ArmState => ({
@@ -662,6 +663,7 @@ export class AthleteView {
     const H = this.H;
     const rig = this.rig;
     const B = rig.bones;
+    rig.mesh.frustumCulled = rig.mesh.userData.drawn === true;
     // the clock went back past the last landing (a flashback, and a body built since its snapshot):
     // it has not landed yet. The landing's bend fades with the time since, and would grow without end
     if (this.landT > tr) this.landT = -10;
@@ -1033,7 +1035,8 @@ export class AthleteView {
         drop = lerp(drop, lerp(sit, -S.heelHips * lift, sm.legs), p);
       }
       // (a one-hand set: the trunk tips away from the net, the net shoulder lifted)
-      if (sm.act?.oneHand) chestZ += this.netSide() * CHARACTER.oneHand.lean * p;
+      // (not for a dump: the far hand reaches across to the net)
+      if (sm.act?.oneHand && sm.act.oneHand !== 'dump') chestZ += this.netSide() * CHARACTER.oneHand.lean * p;
       if (sm.released) {
         const k = sm.after.push * (1 - sm.after.relax);
         const front = (1 - sm.push.back) * sm.push.long * (1 + V.lean * sty.lean);
@@ -2604,7 +2607,10 @@ export class AthleteView {
       else if (onFloor > 0) target.lerp(this.floorHand(s, _c1), onFloor);
       // (nor the hands on the ball in a set: they are at it from the touch on, however late it was played)
       // (but for an arm that was out for balance, the ball to be set with the other one: it comes in as an arm does)
-      const whips = (hitting && rate >= 80) || this.snapArms || this.hideHead || (this.sm.on && !!act?.resolved && !this.setFree[i]);
+      // (a run-up's arm is not swinging at the ball yet: without the limit it caught up in one frame what it was behind as the run-up's pose was all the way in)
+      const runs = this.hit.w > 0 && !this.hit.swinging && a.state === 'ground';
+      const whips =
+        (hitting && rate >= 80 && !runs) || this.snapArms || this.hideHead || (this.sm.on && !!act?.resolved && !this.setFree[i]);
       this.clearNet(target, CHARACTER.netClear.wrist);
       if (whips) this.worldToBody(this.handAt[i].subVectors(target, a.rpos), this.handAt[i]);
       else this.handGoes(s, this.handAt[i], shoulder, target, 1 - onFloor, dt);
@@ -3637,6 +3643,14 @@ export class AthleteView {
     return netHand(a.yaw, a.side) === 'R' ? 1 : -1;
   }
 
+  /**
+   * the arm that plays a one-hand ball: the net arm, or for a dump the other one (the hand away
+   * from the net gets behind the ball to push it over: a setter facing the left pin dumps left-handed)
+   */
+  private oneSide(kind: 'front' | 'back' | 'dump'): number {
+    return kind === 'dump' ? -this.netSide() : this.netSide();
+  }
+
   /** the ball the net hand is shaped under before the real one is there: above the net shoulder, the arm near straight */
   private oneHandWindow(s: number, out: V): V {
     const W = CHARACTER.oneHand.window;
@@ -3645,11 +3659,12 @@ export class AthleteView {
   }
 
   /** the net palm under the ball (centre `C`) and behind it along the way it goes, the wrist cocked back: as placePalm */
-  private placeOneHand(i: number, s: number, C: V, kind: 'front' | 'back'): void {
+  private placeOneHand(i: number, s: number, C: V, kind: 'front' | 'back' | 'dump'): void {
     const O = CHARACTER.oneHand;
     const P = O.palm[kind];
+    const F = kind === 'dump' ? O.dumpFingers : O.fingers;
     const n1 = this.bodyToWorld(s * P[0], P[1], P[2], _s5).normalize();
-    const n3 = this.bodyToWorld(s * O.fingers[0], O.fingers[1], O.fingers[2], _s6);
+    const n3 = this.bodyToWorld(s * F[0], F[1], F[2], _s6);
     n3.addScaledVector(n1, -n3.dot(n1)).normalize();
     this.setPalm0[i].copy(C).addScaledVector(n1, BALL.radius + this.rig.dims.palmThick + CHARACTER.set.palm.off);
     this.shoulderWorld(s, this.setShoulder0[i]);
@@ -3691,9 +3706,9 @@ export class AthleteView {
     const palm0 = this.setPalm0[i];
     const fore0 = this.setFore0[i];
     const face0 = this.setFace0[i];
-    // a one-hand set: only the net arm sets it
+    // a one-hand set: only the net arm sets it (a dump: only the other one)
     const one = sm.act?.oneHand;
-    if (one && s !== this.netSide()) {
+    if (one && s !== this.oneSide(one)) {
       this.setFree[i] = true;
       this.freeArm(s, shape);
       return;
