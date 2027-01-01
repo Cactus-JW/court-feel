@@ -98,6 +98,10 @@ export interface SetOpts {
   again?: number;
   /** a one-hand set (a ball over the net): the net hand meets it above the net shoulder, a push in front or a flick back */
   oneHand?: 'front' | 'back';
+  /** the setter sees the pass coming from far off (as in the game: `AthleteView.flight`), so the body gets ready for it. The pass is watched for 1.2 s */
+  sees?: boolean;
+  /** the picture is drawn this many times a second (the simulation's rate when not given) */
+  fps?: number;
   /** it was to be a one-hand set, and at the touch it is played with both hands after all */
   both?: boolean;
 }
@@ -114,11 +118,13 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   a.place(SPOT.x, SPOT.z, SPOT.yaw);
   const v = new AthleteView(a, makeKit(0, false, 1));
   let t = 0;
+  let steps = 0;
+  const each = Math.round(SIM.hz / (opts.fps ?? SIM.hz));
   const step = () => {
     t += DT;
     a.step(DT, t);
     a.interpolate(1);
-    v.update(DT, t);
+    if (++steps % each === 0) v.update(DT * each, t);
   };
   for (let i = 0; i < Math.round(((opts.before ?? 0) + 0.4) * SIM.hz); i++) step();
   const f = dirFromYaw(a.yaw);
@@ -203,7 +209,20 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   };
   // the AI's set: the action starts 0.4 s before the ball reaches the hands (SetterBrain)
   let act: ReturnType<Athlete['startAction']> | null = null;
-  for (let tau = 0.7; tau > DT / 2; tau -= DT) {
+  const lead = opts.sees ? 1.2 : 0.7;
+  if (opts.sees) {
+    a.role = 'S';
+    const t0 = t + lead;
+    const posAt = (at: number, out: { x: number; y: number; z: number }) => {
+      const tau = t0 - at;
+      out.x = zone.x - vIn.x * tau;
+      out.y = zone.y - vIn.y0 * tau + 0.5 * BALL.gravity * tau * tau;
+      out.z = zone.z - vIn.z * tau;
+      return out;
+    };
+    v.flight = { descendThrough: () => t0, posAt } as unknown as AthleteView['flight'];
+  }
+  for (let tau = lead; tau > DT / 2; tau -= DT) {
     ball.set(zone.x - vIn.x * tau, zone.y - vIn.y0 * tau + 0.5 * BALL.gravity * tau * tau, zone.z - vIn.z * tau);
     vel.set(vIn.x, vIn.y0 - BALL.gravity * tau, vIn.z);
     if (!act && !opts.late && tau <= 0.4 + 1e-9) {

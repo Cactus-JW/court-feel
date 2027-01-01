@@ -642,7 +642,7 @@ export const CHARACTER = {
      * the hands must be on it by then. On the way up they pass out in front of the face, a quarter of
      * `out` (body heights) at most.
      */
-    window: { up: 0.23, fwd: 0.07, raise: 0.15, raiseYours: 0.09, out: 0.32 },
+    window: { up: 0.23, fwd: 0.07, raise: 0.17, raiseYours: 0.09, out: 0.32 },
     /**
      * Your body gets ready for a ball that is yours to set before you press: from `from` to `by` (s) before it is at your hands
      * you come up out of the crouch over your feet, the right one ahead, and your hands rise to the chest, open and a ball apart,
@@ -678,6 +678,12 @@ export const CHARACTER = {
       load: [-0.1, -0.12, 0.08] as const,
     },
     /**
+     * Further down on the way up the hands are not cocked back yet: on film the wrist is at 151 degrees as the movement to the ball starts and
+     * 126 as the ball gets to it (Ridgway and Wilkerson 1986, table 1). From `from` to `below` m under the touch they are as far from the palm's
+     * place on the ball as this: the palms more behind it, the fingers up and not back at the face (`at`, `fingers`: added to `palm`'s).
+     */
+    early: { from: 0.05, below: 0.32, at: [0, 0.3, -0.5] as const, fingers: [0.3, 0, 0.85] as const },
+    /**
      * The wrist after the touch. On the ball it is cocked well back (the palm's place above does that);
      * the push unwinds it part of the way and turns the palm to where the ball went: up and forward
      * for a front set ("the palms are facing up and forward", Volleyball Canada's high-ball sheet;
@@ -700,9 +706,23 @@ export const CHARACTER = {
      * way in.
      */
     give: 0.045,
-    giveLead: 0.07,
+    giveLead: 0.06,
+    /**
+     * The way up to the ball (the two-hand set's own; a first ball has `give`). The hands do not go up and wait: they are on their way
+     * up all the while it comes down. On film (Ridgway and Wilkerson 1986, figures 1 to 4, put through this body's arms) the
+     * hands start between the chin and the forehead 0.18 to 0.3 s before the ball is there, the elbows at 101 degrees, and come up 17 to
+     * 50 cm to it while the elbows open to 142; they still rise at 2 m/s as it gets to them (Ridgway, Hay and Gench 1985; 0.25 a quick,
+     * 0.76 a medium ball, 2.06 a high one in Maessen and Holt 1986). So, back from the touch: `speed` (m/s) and `more` for each second before it
+     * (m/s2), reached within `ease` s. They start `ahead` m further out in front for each metre they are below, and come in over the
+     * forehead (47 cm ahead of the shoulder at first). The numbers are fitted between those, not one setter's.
+     *
+     * The ball pushes them back from `meets` s before the touch, `back` m, and by the time it turns they go up again at `spring`
+     * m/s: the stretch and the recoil of the finger flexors (Maessen and Holt). The ball sinks 2.8 cm (a high
+     * ball) to 7 (a quick) on film, most of it into the fingers.
+     */
+    rise: { speed: 0.9, more: 6, ease: 0.02, ahead: 0.6, meets: 0.05, back: 0.018, spring: 0.7 },
     /** the elbows open out as it sinks in, by this much of the way they point: that is what bends the wrists back under it. By eye */
-    elbowsOpen: 0.45,
+    elbowsOpen: 0.38,
     /**
      * The push: the hands go `reach` (m) along the way the ball left, from `reach[0]` for the slowest set
      * (`slow` m/s off the hands, a quick) to `reach[1]` for the fastest (`fast` m/s, a high ball to the
@@ -714,37 +734,56 @@ export const CHARACTER = {
      * `straightFrom[1]` and more (from nothing at `straightFrom[0]`): a long set always ends on long
      * arms, a quick on short ones.
      */
-    reach: [0.1, 0.3] as const,
+    reach: [0.125, 0.3] as const,
     straight: 1,
     straightFrom: [0.4, 0.9] as const,
     push: [0.05, 0.12] as const,
     slow: 4.5,
     fast: 8,
     backUp: 0.75,
+    /**
+     * ...the elbows ahead of them, not out to the sides: on film the forearms go from 62 degrees up, the way the ball is to come off a front set, to
+     * 80 at the touch and 93 as it leaves, over upper arms that still point 23 degrees ahead (Ridgway and Wilkerson 1986, table 1). The way
+     * the elbows point by the end of the push (out, up, ahead), for the plane the arm bends in to be the film's
+     */
+    backElbows: [0.5, -0.5, 1] as const,
     /** ...and they stop at this share of their length, shoulder to palm: on film a back set leaves the elbows at 153 degrees, a front set at 160 (Ridgway and Wilkerson 1986) */
     backArms: 0.95,
+    /** ...and a back set that goes up at all ends on arms at least this long, shoulder to wrist: 150 degrees at the elbows, not folded out to the sides */
+    backLong: 0.965,
     spread: 0.07,
     /**
-     * Then the arms stay up `hold` (s, each set somewhere in the range) and come down over `relax` (s),
-     * the elbows bending first. The set is over for the body `tail` (s) after the touch (longer than
-     * the slowest push, hold and relax together). A set from the floor (`floor`) finishes quicker: its
-     * hands stayed up with the palms open after the ball, held like a pose (MatusGib, 2026-12-05: the
-     * palms stay "flared out for an extended period"). By eye on rendered frames, then measured on 29
-     * all-AI Mini Rally floor sets (one seed): the arms start down at a median 0.22 s after the ball
-     * left (0.3 s before) and are down at 0.44 s (0.66 s before). Jump sets keep `hold` and `relax`.
+     * How the push goes: the hands have the ball for `dwell` s (a quick, a high ball; 0.049 s on film for a front set, 0.061 a back
+     * set), in which they go `share` of the way, gathering speed from `from` of what they have as it leaves (on film it is half, 3.47 m/s as it
+     * turns and 7.07 as it leaves: Ridgway, Hay and Gench 1985; but the ball turns in no time here, and they are to go with it); then they run
+     * out, slowing all the way. The wrist goes over `wristLag` s after the arm starts and takes `wristTime` (s): the joints go "in an
+     * overlapping type of sequence" (Maessen and Holt 1986). How far apart is by eye.
+     */
+    send: { dwell: [0.035, 0.045] as const, share: 0.85, from: 0.8, wristLag: 0.005, wristTime: 0.08 },
+    /**
+     * Coming down the arms are let go, not put down: they fall towards where they hang as a damped spring with no overshoot, `fall` (1/s)
+     * stiff. Read off a coach's sets on film (26 from the front, 12 from the side; `tests/setFlow.test.ts`): the elbows go from 150 degrees to
+     * 117 in 0.2 s and to 100 in 0.27, the hands down at 1.5 to 2.5 m/s. It is done `fallEnds` s after it starts.
+     */
+    fall: 5.7,
+    fallEnds: 0.82,
+    /**
+     * Before that the arms stay up `hold` (s, each set somewhere in the range). The set is over for the body `tail` (s) after the
+     * touch (longer than the slowest push, hold and fall together). A set from the floor (`floor`) hardly holds them at all: its hands
+     * stayed up with the palms open after the ball, held like a pose (MatusGib, 2026-12-05: the palms stay "flared out for an
+     * extended period"), and on film they are on their way down at once.
      */
     hold: [0.02, 0.24] as const,
-    relax: 0.38,
-    floor: { hold: [0.02, 0.1] as const, relax: 0.28 },
-    tail: 1,
+    floor: { hold: [0, 0.04] as const },
+    tail: 1.1,
     /**
      * Letting go on the way down: the wrist is handed back from the set's path to the arm's own pose
      * over the last part of the way down, from `letGo.ik` of it; the hand's set facing is let go
      * `letGo.hand` times as fast as the arms come down (the hands turn loose before the arms are down).
      * The fingers open into the release shape `open` times as fast as the push (open before the arms
-     * are long: "the fingers are wide open", Volleyball Canada). By eye.
+     * are long: "the fingers are wide open", Volleyball Canada), and hang loose again `letGo.fingers` times as fast as they come down. By eye.
      */
-    letGo: { ik: 0.85, hand: 1.4 },
+    letGo: { ik: 0.85, hand: 1.4, fingers: 2 },
     open: 1.5,
     /**
      * A ball that leaves the hands with less than `liftBelow` of its speed going up was not pushed (a
@@ -758,8 +797,8 @@ export const CHARACTER = {
      * heels come up `heel` (body heights). Your own set loads into the legs as well: `absorb` (body
      * heights) lower by the push.
      */
-    sit: 0.03,
-    drive: 0.16,
+    sit: 0.045,
+    drive: 0.18,
     driveShare: 0.65,
     heel: 0.022,
     absorb: 0.012,
@@ -769,7 +808,7 @@ export const CHARACTER = {
      * Gench 1986; 115 to 150 in Ridgway and Wilkerson's setters). They go down with the ball: from `wait` of it `sink` s before the touch
      * to the whole as the drive begins, one movement down and up. A setter stood in the crouch for a quarter of a second.
      */
-    deep: { from: 2, full: 5, sit: 0.035, wait: 0.35, sink: 0.42 },
+    deep: { from: 2, full: 5, sit: 0.035, wait: 0.75, sink: 0.42 },
     /**
      * After the touch the legs finish their drive `legsSlow` times as long as the arms' push (the legs
      * are slower than the arms). With the heels up the hips rise `heelHips` of the heels' lift: a hair
@@ -792,6 +831,8 @@ export const CHARACTER = {
     bodyRate: [24, 45] as const,
     lean: 0.07,
     shift: 0.012,
+    /** waiting, the hips are `behind` (body heights) the ball and go through under it with the legs' drive: on film the ball is met 19 cm ahead of the forehead (34 cm off it, 55 degrees up), and the weight goes over the front foot. The amount is by eye */
+    behind: 0.02,
     archSpine: 0.15,
     archChest: 0.22,
     archHips: 0.035,
@@ -868,7 +909,8 @@ export const CHARACTER = {
      * finish (`high`), one hand higher than the other (`uneven`), the window (`window`, a habit), the
      * arms' way down (`down`, body heights). In seconds: one arm behind the other (`lag`). In radians:
      * the trunk turned after the ball at the finish (`twist`) and tipped to a side (`tilt`). As a share
-     * of the window's elbow pole: how wide this setter holds the elbows (`elbows`, a habit).
+     * of the window's elbow pole: how wide this setter holds the elbows (`elbows`, a habit); and how far down the hands come up from
+     * (`sweep`, a habit: on film three of four sets come up from the chin, and one setter's hands are up over the forehead and wait).
      */
     vary: {
       raise: 0.25,
@@ -876,17 +918,18 @@ export const CHARACTER = {
       high: 0.06,
       spread: 0.5,
       wrist: 0.15,
-      lag: 0.015,
+      lag: 0.003,
       rise: 0.4,
       lean: 0.35,
       reach: 0.12,
-      relax: 0.35,
+      relax: 0.2,
       uneven: 0.05,
       down: 0.05,
       twist: 0.12,
       tilt: 0.07,
       window: 0.015,
       elbows: 0.2,
+      sweep: 0.25,
     },
   },
   /**
