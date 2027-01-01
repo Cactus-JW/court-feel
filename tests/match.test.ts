@@ -1079,6 +1079,16 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
           oppRight = Math.max(oppRight, opp.pos.x * side);
           ohLeft = Math.min(ohLeft, oh.pos.x * side);
         }
+        const attack = (by: Athlete) => {
+          attacked = true;
+          const lane = team.brains.get(by)?.hitter?.lane;
+          const hit = { x: by.pos.x * side, sx: (lane?.sx ?? NaN) * side, laneX: (lane?.x ?? NaN) * side };
+          if (by === opp && setTo === opp) out.oppHits.push(hit);
+          if (by === oh && setTo === oh) out.ohHits.push(hit);
+        };
+        // (a set on top of the net is pushed against their block with the hands, a joust: an attack, though no spike or tip)
+        const push = setTo?.action;
+        if (!attacked && push?.joust && (push.heldT ?? -1) >= 0) attack(setTo!);
         if (lt && lt !== seen) {
           seen = lt;
           if (lt.side === side && !over) {
@@ -1090,11 +1100,7 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
               if (setTo === opp) out.toOpp++;
               if (setTo === oh) out.toOh++;
             } else if ((lt.kind === 'spike' || lt.kind === 'tip') && !attacked) {
-              attacked = true;
-              const lane = team.brains.get(lt.athlete!)?.hitter?.lane;
-              const hit = { x: lt.athlete!.pos.x * side, sx: (lane?.sx ?? NaN) * side, laneX: (lane?.x ?? NaN) * side };
-              if (lt.athlete === opp && setTo === opp) out.oppHits.push(hit);
-              if (lt.athlete === oh && setTo === oh) out.ohHits.push(hit);
+              attack(lt.athlete!);
             }
           } else if (lt.side === -side && lt.kind !== 'serve' && lt.kind !== 'feed' && lt.kind !== 'block') {
             over = true;
