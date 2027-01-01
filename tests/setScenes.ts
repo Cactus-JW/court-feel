@@ -5,7 +5,7 @@ import { AthleteView } from '../src/character/athleteView';
 import { FINGER_END, FINGERS, THUMB_END, thumbPath } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
 import { dirFromYaw, rightFromYaw, wrapAngle } from '../src/core/mathx';
-import { HANDS_FWD, HANDS_UP } from '../src/game/setJump';
+import { HANDS_FWD, HANDS_UP, setHop } from '../src/game/setJump';
 
 // A setter under a pass, setting it, with the body posed every frame: the scenes of setterBody.test.ts.
 
@@ -100,6 +100,8 @@ export interface SetOpts {
   oneHand?: 'front' | 'back';
   /** the setter sees the pass coming from far off (as in the game: `AthleteView.flight`), so the body gets ready for it. The pass is watched for 1.2 s */
   sees?: boolean;
+  /** a jump set: met at the top of the hop the game plans for it */
+  jump?: boolean;
   /** the picture is drawn this many times a second (the simulation's rate when not given) */
   fps?: number;
   /** it was to be a one-hand set, and at the touch it is played with both hands after all */
@@ -138,6 +140,9 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
       )
     : new THREE.Vector3(a.pos.x + f.x * HANDS_FWD, a.height + HANDS_UP, a.pos.z + f.z * HANDS_FWD);
   v.setZone = zone;
+  // (a jump set: the hop the game plans, so that the ball is met at the top of it)
+  const hop = opts.jump ? setHop(a, 0) : null;
+  if (hop) zone.y += hop.feetY;
   const ball = new THREE.Vector3();
   const vel = new THREE.Vector3();
   // a pass from the back court: it comes in at 2 m/s towards the net and drops onto the hands
@@ -223,6 +228,7 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
     v.flight = { descendThrough: () => t0, posAt } as unknown as AthleteView['flight'];
   }
   for (let tau = lead; tau > DT / 2; tau -= DT) {
+    if (hop && a.state === 'ground' && tau <= hop.lead) a.hop(hop.H);
     ball.set(zone.x - vIn.x * tau, zone.y - vIn.y0 * tau + 0.5 * BALL.gravity * tau * tau, zone.z - vIn.z * tau);
     vel.set(vIn.x, vIn.y0 - BALL.gravity * tau, vIn.z);
     if (!act && !opts.late && tau <= 0.4 + 1e-9) {
@@ -265,6 +271,7 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   act.held = false;
   act.contactT = t;
   act.contactPoint.copy(ball);
+  act.airborne = !a.grounded;
   const from = ball.clone();
   const end = opts.after ?? 0.7;
   let second = false;

@@ -108,6 +108,21 @@ describe('a set is one movement', () => {
     }
   });
 
+  it('a jump setter lands as anybody does: the knees give, and the hands go on down with the body', () => {
+    for (const out of [OUT.front, OUT.back, OUT.quick])
+      for (const frames of sets(out, { jump: true })) {
+        const floor = Math.min(...frames.slice(0, 60).map((f) => f.ankleL.y));
+        // (in the air at the touch, and down again a quarter of a second after it)
+        expect(at(frames, 0).ankleL.y).toBeGreaterThan(floor + 0.2);
+        const down = frames.find((f) => f.t > 0.1 && f.ankleL.y < floor + 0.03)!;
+        // (they never bob up again as the feet land)
+        for (const f of between(frames, 0.14, 0.7)) expect(rate(frames, f.t, up), `t ${f.t.toFixed(2)}`).toBeLessThan(0.3);
+        // (standing, the hips are 0.55 of the height up; landed, well under that)
+        const low = Math.min(...between(frames, down.t, down.t + 0.25).map((f) => f.hips.y));
+        expect(low).toBeLessThan(0.55 * 1.87 - 0.08);
+      }
+  });
+
   it('it is the same set however many pictures a second it is drawn at', () => {
     for (const fps of [30, 60, 120]) {
       const [slow, fast] = [fps, 240].map((n) => runSet({ out: OUT.front, id: 3, sees: true, fps: n }).frames);

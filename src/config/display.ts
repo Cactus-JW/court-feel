@@ -818,6 +818,8 @@ export const CHARACTER = {
     legsSlow: 1.3,
     heelHips: 0.9,
     heelRate: 25,
+    /** down from a jump set the body is the landing's, all of it `landed` s after the feet are on the floor. By eye */
+    landed: 0.08,
     /**
      * The trunk: upright in the window, the chest up (`chest`, rad, back); on the push it leans `lean`
      * (rad) towards a long front set and the hips go `shift` (body heights) that way; a back set arches,

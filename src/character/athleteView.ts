@@ -1237,7 +1237,9 @@ export class AthleteView {
       const S = CHARACTER.set;
       const V = S.vary;
       const sty = sm.style;
-      const p = sm.w;
+      // (down from a jump set, the legs and the trunk are the landing's: they do not go on pushing off the floor)
+      const jumped = sm.released && !sm.floor && st !== 'air' && st !== 'load';
+      const p = sm.w * (jumped ? 1 - smooth01(tSinceLand / S.landed) : 1);
       spineX = lerp(spineX, S.spine, p);
       chestX = lerp(chestX, S.chest, p);
       chestY = lerp(chestY, 0, p);
@@ -1247,7 +1249,7 @@ export class AthleteView {
       const lean = this.st.side * this.st.chestDone * (1 - (sm.released ? sm.after.relax : 0));
       chestZ += S.turn.tilt * lean;
       passLat -= S.turn.over * H * lean;
-      if (st !== 'air' && st !== 'load') {
+      if (st !== 'air' && st !== 'load' && !jumped) {
         // (the further off the net the longer the set, and the more of it comes from the legs; and they go down with the ball, not before it)
         const deep = S.deep.sit * smoothstep(S.deep.from, S.deep.full, Math.abs(a.rpos.z));
         const down = sm.released || sm.absorbing ? 1 : lerp(S.deep.wait, 1, smoothstep(S.deep.sink, S.drive, this.setLeft));
