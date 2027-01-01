@@ -721,6 +721,10 @@ export const CONTACT = {
    * (from within `near` m of the sideline, for a look `look` times more along the net than over it),
    * or squeezed `up` when it is as good as even (`squeeze`); from `strong` m/s it is a Perfect one. `carry`: a ball too far off the net goes
    * with the hands at `speed` m/s for `time` s, then drops into the net `under` m below the tape.
+   * Nobody plays a ball round behind them: the hands go up to `turn` rad off the way the body faces (100 degrees: a setter side on to
+   * the net still pushes with the near hand), unless it is as good as over the head (within `overhead` m of the feet). With no ball
+   * they get to, they go up in front of the body, as if for one `open.ahead` m ahead and `open.under` m under the standing reach. (They went to the ball
+   * wherever it was: MatusGib, 2026-12-27, "when serving it is 180 deg back".)
    */
   joust: {
     net: 0.35,
@@ -728,6 +732,9 @@ export const CONTACT = {
     side: 0.65,
     ahead: 0.95,
     behind: 0.2,
+    turn: 1.75,
+    overhead: 0.2,
+    open: { ahead: 0.4, under: 0.05 },
     low: 0.78,
     over: 0.08,
     fast: 8,
@@ -938,18 +945,21 @@ export const CONTACT = {
   /**
    * A pancake (`PLAYER.pancake` is the body's part): one hand flat on the floor, the ball bounces off the back of it. It is what a
    * dive becomes, yours or the AI's, for a ball that comes down more than `arms` m past the middle of both arms (the outer half of what they reach: nearer in they dig it under control, and the pancake only keeps it up), with time to get a hand
-   * there (your own stays on both arms where they still scrape it up and one hand would miss: a hand that only gets nearer is sent from `past` m past all both arms reach). A float is one only past all that both
+   * there (where both arms still scrape it up and one hand would miss, it stays on both). Any ball both arms do not get to at all (`ContactSystem.bothArmsReach`) is gone for on one, saved or not. A float is one only past all that both
    * arms reach (`ContactSystem.pancakeFrom`): it breaks, and the hand is where it was heading 0.2 s ago. (With a float like any other ball, of 423 short floats
    * two arms kept up the one hand lost 175.) MatusGib, 2026-12-26: "your hand needs to be underneath the entire ball". So there is no reach round the hand:
    * the ball comes down within `under` m of the middle of it, or it is on the floor. `hand` (m): how thick the hand is.
    * Nobody aims one. It goes up `up` m (between the two, at random; coaches: a passive rebound, lower than off the floor) and on the way
    * it was going, `carry` of its own speed and `body` of the diver's, turned up to `turn` rad at random, `control` of it where it was meant.
+   * A ball that comes down `beside` the hand, up to `off` m from the middle of it (the edge of the ball on the edge of the hand is 0.2) or up to
+   * `soon` s before it is flat, is on the floor and the point is over, but it comes up off the hand all the same (MatusGib, 2026-12-27:
+   * "if it is very close the ball should still go up but the ball should also hit the floor and the point should be lost").
    */
   pancake: {
     arms: 0.5,
-    past: 0.2,
     hand: 0.03,
     under: 0.08,
+    beside: { off: 0.3, soon: 0.08 },
     up: [0.7, 1.3] as [number, number],
     carry: 0.4,
     body: 0.15,

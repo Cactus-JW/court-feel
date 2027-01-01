@@ -205,15 +205,20 @@ export class UserActions {
     }
     const low = g.contact.diveBall(me);
     const floor = g.contact.diveBall(me, true);
-    const help = low ? low.assist : 0;
+    const help = (low ?? floor)?.assist ?? 0;
     const turn = ASSIST.dive.turn * help;
     const wait = ASSIST.dive.wait * help - (g.simTime - d.at);
-    let plan = low ? planDive(me.pos, me.vel, d.yaw, low, turn, wait) : { yaw: d.yaw, wait: 0, miss: 0, short: false };
+    // (one under a diver's hands already is met where it lands)
+    const to = low ?? floor;
+    let plan = to ? planDive(me.pos, me.vel, d.yaw, to, turn, wait) : { yaw: d.yaw, wait: 0, miss: 0, short: false };
     let lunge: Lunge | null = null;
-    if (floor && plan.short && plan.miss > g.contact.pancakeFrom(me)) {
-      // past both arms: on one, if the hand gets under the ball, or the arms are well short of it (it may still be scraped up) and that gets nearer
+    // both arms do not get to it: on one, whether the hand does or not. (Turned down: both arms at a ball out of all reach. A hand
+    // flat on the floor is what a player tries then: MatusGib, 2026-12-27)
+    const lost = !!to && !g.contact.bothArmsReach(me, plan.yaw, plan.wait);
+    if (floor && (lost || (plan.short && plan.miss > g.contact.pancakeFrom(me)))) {
+      // (nearer in, where they still scrape it up: only if the hand gets under the ball)
       const flat = planPancake(me, d.yaw, floor, turn, wait, help);
-      if (flat.miss <= CONTACT.pancake.under / 2 || (plan.miss > g.contact.diveArms(me) + CONTACT.pancake.past && flat.miss < plan.miss)) {
+      if (lost || flat.miss <= CONTACT.pancake.under / 2) {
         plan = { ...flat, short: true };
         lunge = lungeAt(flat, floor);
       }
