@@ -1,7 +1,7 @@
 import { COURT } from '../config';
 import { callCss } from '../game/callRuns';
 import { needsGoodPass, SETTER_PLAYS, SETTER_SPOT, type SetPlay } from '../game/plays';
-import { routeLine, routeTempo, type RouteTempo, type RouteView, type TeamPlayView } from '../game/routes';
+import { routeKey, routeLine, routeTempo, type RouteTempo, type RouteView, type TeamPlayView } from '../game/routes';
 import { SETTER_KEYS } from '../game/setterCalls';
 
 /**
@@ -120,7 +120,7 @@ export class RouteHud {
 
   private drawStrip(v: RouteView | null): void {
     const p = v ? v.plays[v.on] : null;
-    const key = v && p ? [v.position, v.on, v.next, v.play, v.high, this.open] : [];
+    const key = v && p ? [v.position, v.plays, v.on, v.next, v.play, v.high, this.open] : [];
     if (same(key, this.stripKey)) return;
     this.stripKey = key;
     this.strip.style.display = v && p ? '' : 'none';
@@ -129,7 +129,7 @@ export class RouteHud {
       this.lastOn = -1;
       return;
     }
-    this.strip.style.setProperty('--c', callCss(v.position));
+    this.strip.style.setProperty('--c', callCss(routeKey(v)));
     const pips = v.plays.map((_, i) => `<em${i === v.on ? ' class="on"' : i === v.next ? ' class="next"' : ''}></em>`).join('');
     // a route called once the setter had called this ball: it is the next ball's, shown beside this one
     const nextP = v.next !== undefined ? v.plays[v.next] : undefined;
@@ -158,10 +158,10 @@ export class RouteHud {
     this.panel.classList.toggle('open', show);
     this.panel.setAttribute('aria-hidden', show ? 'false' : 'true');
     if (!v || !show) return;
-    const key = [v.position, v.on, v.next, v.play, v.high];
+    const key = [v.position, v.plays, v.on, v.next, v.play, v.high];
     if (same(key, this.panelKey)) return;
     this.panelKey = key;
-    this.panel.style.setProperty('--c', callCss(v.position));
+    this.panel.style.setProperty('--c', callCss(routeKey(v)));
     const list = v.plays
       .map(
         (p, i) =>
@@ -169,6 +169,9 @@ export class RouteHud {
           `<span class="rp-t">${tempoMeter(routeTempo(p))}${needsGoodPass(p) ? '<u>good pass</u>' : ''}${i === v.next ? '<u class="rp-next">next ball</u>' : ''}</span></li>`,
       )
       .join('');
+    // both rows where you can change yours (G), the one you are in lit: a middle or a match has none to change
+    const tab = (r: 'front' | 'back', name: string) => `<span${v.row === r ? ' class="on"' : ''}>${name}</span>`;
+    const rows = v.row ? `<div class="rp-rows">${tab('front', 'Front row')}${tab('back', 'Back row')}<kbd class="rs-c">G</kbd></div>` : '';
     let play = '';
     if (v.play) {
       const s = playState(v.play, v.high);
@@ -178,7 +181,7 @@ export class RouteHud {
     }
     this.panel.innerHTML =
       `<div class="rp-head"><h2><span>${WHO[v.position]}</span> routes</h2><kbd class="rs-c">C</kbd></div>` +
-      `<div class="rp-court"></div>${play}<ol class="rp-list">${list}</ol>`;
+      `${rows}<div class="rp-court"></div>${play}<ol class="rp-list">${list}</ol>`;
     this.panel.querySelector('.rp-court')!.appendChild(this.court(v));
     // a short window scrolls the list: keep the route you call in view
     const li = this.panel.querySelector<HTMLElement>('li.on');
@@ -202,7 +205,7 @@ export class RouteHud {
       `<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>` +
       `<rect x="${px(-hw)}" y="${TOP}" width="${2 * hw * PX}" height="${DEEP * PX + 6}" fill="url(#rp-floor)"/>` +
       `<path d="M ${px(-hw)} ${H} V ${TOP} M ${px(hw)} ${TOP} V ${H}" class="rp-line"/>` +
-      `<line x1="${px(-hw)}" y1="${py(COURT.attackLine)}" x2="${px(hw)}" y2="${py(COURT.attackLine)}" class="rp-line rp-3m"/>` +
+      `<line x1="${px(-hw)}" y1="${py(COURT.attackLine)}" x2="${px(hw)}" y2="${py(COURT.attackLine)}" class="rp-line rp-3m${v.row === 'back' ? ' hot' : ''}"/>` +
       `<text x="${+px(hw) - 4}" y="${+py(COURT.attackLine) - 4}" class="rp-tag" text-anchor="end">3 m</text>` +
       `<line x1="${+px(-hw) - 4}" y1="${TOP}" x2="${+px(hw) + 4}" y2="${TOP}" class="rp-net"/>` +
       `<line x1="${px(-hw)}" y1="${TOP - 9}" x2="${px(-hw)}" y2="${TOP + 1}" class="rp-ant"/>` +

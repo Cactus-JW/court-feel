@@ -257,12 +257,49 @@ function highBall(name: string, lane: AttackLane): SetPlay {
 /**
  * Back-row attack from the right (the "D"): what the opposite hits when the setter is front row.
  * As the pipe, met 2 m off the net after a take-off behind the 3 m line.
+ *
+ * It goes to the right pin, 0.3 m inside the sideline, and the run starts at the sideline. Measured
+ * on film: 22 back-row attacks from the right by seven men's teams in four matches of the London 2012
+ * Olympics (BBC broadcasts, 4 August). The hitter's body as they met the ball was 0.23 m inside the
+ * sideline in the middle case, within 0.7 m in 21 of the 22, and they had left the floor 0.25 m inside
+ * it. Volleyball Canada teaches the same run: a right-hander "starts their approach on the sideline
+ * about three meters from the 3-meter line" (Attacking the C set). Limits: each reading is good to
+ * about 0.3 m, five of the 22 are one player's, it is one tournament and an old one, and the women's
+ * matches showed too few to say. Anything from 4.0 to 4.3 fits. (It was 3.1, 1.4 m inside the
+ * sideline, a guess: the owner, watching, thought it too far in.)
  */
 export const D_PLAY: SetPlay = {
   name: 'D (back row, right)',
   short: 'D',
-  lane: { x: 3.1, z: 2.0, apexAbove: 1.45, sx: 3.1, sz: 5.5, label: 'Back-row D' },
+  lane: { x: 4.2, z: 2.0, apexAbove: 1.45, sx: 4.5, sz: 5.5, label: 'Back-row D' },
 };
+/**
+ * The fast D: the same ball lower and quicker, about 0.9 s from the setter's hands where the D takes
+ * 1.3 s, so the hitter is already running as the setter touches it. On the same film (`D_PLAY`), 14
+ * sets could be timed: 8 were hit 0.75 to 1.1 s after the touch, about 1 s in the middle case, met
+ * 0.28 m inside the sideline, and the other 6 were high balls. The times were read off broadcast
+ * frames, good to about 0.1 s. It is a tempo ball as the front-row fast back is: off a good pass
+ * only, and as hard to put on the spot.
+ */
+export const D_FAST: SetPlay = {
+  name: 'Fast D (back row, right)',
+  short: 'Fast D',
+  lane: { ...D_PLAY.lane, apexAbove: PLAYBOOK.fastD, tempo: true, label: 'Back-row fast D' },
+  tier: 'tempo',
+};
+
+/**
+ * The back-row opposite's routes (keys 1 and 2; the setter's key 3 steps through them). The first is
+ * the one you have when you have called nothing, and that is the D. The fast one is then on 2, where
+ * the front-row opposite's fast back is.
+ *
+ * Turned down: a High D as a third (built, seen by the owner and dropped, 2027-01-01). It was the D's
+ * spot and the D's run with about a quarter of a second more in the air, too little to tell the two
+ * apart: the D is high enough, and a higher one comes by itself off a pass called HIGH!
+ * (`TeamAI.pickSet`). It also came with two blockers in the Spike Drill. The block there is the
+ * player's to put up (B), whatever the set.
+ */
+export const D_PLAYS: readonly SetPlay[] = [D_PLAY, D_FAST];
 
 /** one of the first calls (BASE_CALLS) by its short name */
 const own = (pos: 'OH' | 'MB' | 'OPP', short: string): SetPlay => BASE_CALLS[pos].find((p) => p.short === short)!;

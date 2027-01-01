@@ -41,25 +41,28 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
   spike: {
     tag: 'Attack',
     short: 'The setter sets you, rep after rep.',
-    about: 'A coach tosses to the setter and the setter sets your lane. A spot on the floor shows where your feet should be at contact.',
+    about:
+      'A coach tosses to the setter and the setter sets your lane, front row or back row. A spot on the floor shows where your feet should be at contact.',
     scored: 'the timing grade, power in km/h, the kill and the target zone',
     keys: [
       { k: 'Shift + W', a: 'Approach' },
       { k: 'Space', a: 'Plant and jump. Hold to load.' },
       { k: 'Left mouse', a: 'Hold to wind up, release to swing. A tap is a tip, two quick taps a roll shot.' },
       { k: 'Left + right mouse', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
-      { k: '1 to 5  C', a: 'Call your route; C shows where each one runs and is hit', hitters: true },
       { k: 'B  T', a: 'Opposing block: off, single, double; T: every set tight on the net, to tip or joust' },
+      // (what only some positions have comes last, so the rest stay put as you change position)
+      { k: '1 to 5  C', a: 'Call your route; C shows where each one runs and is hit', hitters: true },
+      { k: 'G', a: 'Front row or back row', who: ['OH', 'OPP'] },
     ],
     touch: [
       STICK_RUN,
       { k: 'JUMP', a: 'Hold to load, release to take off' },
       { k: 'HIT', a: 'Hold to wind up, release to swing. A tap is a tip, two quick taps a roll shot.' },
       { k: 'HIT + BLOCK', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
-      { k: 'HIGH  GO …', a: 'Top left: tap a route to call it (underlined = on)', hitters: true },
-      { k: 'ROUTES', a: 'Top left: where each route runs and is hit', hitters: true },
       { k: 'VS BLOCK', a: 'Top left: opposing block off, single, double' },
       { k: 'TIGHT', a: 'Top left: every set on top of the net, to tip or joust' },
+      { k: 'HIGH  GO …', a: 'Top left: tap a route to call it (underlined = on); ROUTES shows them all', hitters: true },
+      { k: 'ROW', a: 'Top left: front row or back row', who: ['OH', 'OPP'] },
     ],
   },
   block: {
@@ -320,6 +323,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         { k: 'G   5', a: 'Front row, and your dump there (Setter Drill; in a Match the rotation puts you there)' },
         { k: 'H', a: "Help: you can't get to the second ball (Mini Rally, Match; called for you on one you can't reach)" },
         { k: '1  2  3', a: 'Standing float, jump float, jump serve (Serve Drill; your serve in a Match)' },
+        { k: 'G', a: 'Front row or back row (Spike Drill; an outside or an opposite)' },
         { k: 'B   T', a: 'Opposing block: off, single, double; every set tight on the net (Spike Drill)' },
         { k: '1 to 4', a: 'Feed type (Free Play)' },
         { k: 'F   T', a: 'Feed a ball, auto feed (Free Play)' },
@@ -380,7 +384,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
           a: 'Top left: tap a hitter when you set, again for their next set; underlined = on (Setter Drill, Mini Rally, Match)',
         },
         { k: 'PLAY', a: 'Top left: hold, slide onto a play and let go; or tap, then a play (Setter Drill, Mini Rally, Match)' },
-        { k: 'ROW  DUMP', a: 'Top left: front row, and your dump there (Setter Drill)' },
+        { k: 'ROW  DUMP', a: 'Top left: front row, and your dump there (Setter Drill); front row or back row (Spike Drill)' },
         { k: 'HELP', a: "Top left: you can't get to the second ball (Mini Rally, Match)" },
         { k: 'SERVE', a: 'Top left: standing float, jump float, jump serve (Serve Drill)' },
         { k: 'VS BLOCK  TIGHT', a: 'Top left: opposing block; every set tight on the net (Spike Drill)' },
@@ -389,3 +393,9 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
     },
   ],
 };
+
+/** a mode's keys as `pos` has them (set calls are a hitter's: a setter or a libero has none) */
+export function drillKeyRows(mode: ModeId, pos: PositionId): { keys: KeyHint[]; touch: KeyHint[] } {
+  const mine = (rows: readonly KeyHint[]) => rows.filter((k) => (!k.hitters || HITTERS.includes(pos)) && (!k.who || k.who.includes(pos)));
+  return { keys: mine(DRILL_INFO[mode].keys), touch: mine(DRILL_INFO[mode].touch) };
+}

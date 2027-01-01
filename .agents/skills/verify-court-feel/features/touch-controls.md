@@ -13,6 +13,7 @@ On a phone or tablet the game shows on-screen controls: a joystick under the lef
 - `touch-lesson-jump` keeps JUMP a JUMP while a lesson waits for the jump, so a thumb that let go too soon can hold it again.
 - `touch-match-serve` in a Match, while the serve is the player's to toss, shows `TOSS` and the `SERVE` chips `1` `2` `3` at the top left in place of their calls; once the toss is up the calls are back. The chips of a hitter follow their place in the rotation (the pipe's routes in the back row). The reset button shows only once the match is over.
 - `touch-replay` hides the stick and the buttons during a replay, and a touch skips the replay and presses nothing.
+- `touch-row` in the Spike Drill, as an outside or an opposite, has a `ROW` chip at the top left: your other row, as `g` on a keyboard. The route chips become that row's.
 - `touch-top-row` calls a set or a route, calls a play on the wheel, toggles the opposing block and pauses.
 - `touch-setting` chooses Auto, On or Off for `Touch controls`, in the Controls tab of Settings.
 

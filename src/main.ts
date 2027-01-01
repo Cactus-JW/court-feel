@@ -70,7 +70,7 @@ game.onError = (err, where, fatal) => {
   }
 };
 
-let lastPlay: { mode: ModeId; pos: PositionId } = { mode: 'spike', pos: 'OH' };
+let lastPlay: { mode: ModeId; pos: PositionId; at?: number | null } = { mode: 'spike', pos: 'OH' };
 
 // Once the game has stopped (crash screen), every handler below leaves input alone: a pause menu or a
 // pointer lock on a dead game would hide the crash screen's buttons or take the mouse away from them.
@@ -112,13 +112,13 @@ let skipNavAt = 0;
 
 const menu = new Menu(app, settings, {
   defaultSettings: () => defaultSettings(systemPrefersReducedMotion()),
-  play(mode, pos) {
+  play(mode, pos, at) {
     if (game.stopped) return;
     game.fx.audio.unlock();
-    lastPlay = { mode, pos };
+    lastPlay = { mode, pos, at };
     menu.showStart(false);
     dealLooks();
-    game.startMode(mode, pos);
+    game.startMode(mode, pos, at);
     // the key that pressed PLAY (Space, Enter) must not also act in the drill
     game.input.clearEdges();
     game.paused = false;
@@ -160,7 +160,8 @@ const menu = new Menu(app, settings, {
     dealLooks();
     // restarting during the lesson restarts the rep it is on
     if (game.tutorial.active) game.beginTutorial({ step: game.tutorial.step, lesson: game.tutorial.lesson });
-    else game.startMode(lastPlay.mode, lastPlay.pos);
+    // (in the row you had changed to, not the one you started in)
+    else game.startMode(lastPlay.mode, lastPlay.pos, game.mode?.courtPlace?.() ?? lastPlay.at);
     game.input.clearEdges();
     game.paused = false;
     game.input.requestLock();
@@ -370,9 +371,10 @@ if (q.get('tutorial') !== null) {
     if (launch.level) settings.level = launch.level;
     menu.showStart(false);
     menu.selectPos(launch.pos);
-    lastPlay = { mode: launch.mode, pos: launch.pos };
+    if (launch.at) menu.selectPlace(launch.pos, launch.at);
+    lastPlay = { mode: launch.mode, pos: launch.pos, at: launch.at };
     dealLooks();
-    game.startMode(launch.mode, launch.pos);
+    game.startMode(launch.mode, launch.pos, launch.at);
     game.hud.setVisible(true);
     if (launch.bot) game.enableBot(launch.bot);
   }

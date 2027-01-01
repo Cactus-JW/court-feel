@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../src/config';
-import { D_PLAY, LANES, SETTER_PLAYS } from '../src/game/plays';
+import { D_PLAYS, LANES, SETTER_PLAYS } from '../src/game/plays';
 import { semiPlay } from '../src/game/semiSystem';
 
 // Off a semi-system pass the setter still sets every hitter: the set they run adapts to where the
@@ -34,7 +34,7 @@ describe('semi-system: each hitter runs a set the pass allows', () => {
     expect(semiPlay('OPP', call('OPP', 'Back 2'), right(2.0), 1)!.short).toBe('Fast');
     expect(semiPlay('OPP', call('OPP', 'X'), right(2.0), 1)!.short).toBe('Fast');
     // a back-row opposite (the setter is front row) still hits the D
-    expect(semiPlay('OPP', D_PLAY, right(2.0), 1)!.short).toBe('D');
+    for (const p of D_PLAYS) expect(semiPlay('OPP', p, right(2.0), 1)).toBe(p);
   });
 
   it('off the net the middle runs a shoot; with the setter pulled past the middle, a back 1; past 3 m no quick', () => {

@@ -264,12 +264,12 @@ await page.evaluate(() => {
     }
     return -1;
   };
-  window.start = (mode, pos, fp, bot = 'perfect', call = 0) => {
+  window.start = (mode, pos, fp, bot = 'perfect', call = 0, at = null) => {
     g.settings.firstPerson = fp;
     // every run starts from the same random state: what a run does can't depend on how long the
     // menu's autopilot ran before the test took over (machine speed) or on the drills run before it
     g.rng.reseed(2024);
-    g.startMode(mode, pos);
+    g.startMode(mode, pos, at);
     window.__menu.showStart(false);
     if (call) g.mode.selectCall?.(call);
     g.hud.setVisible(true);
@@ -369,6 +369,11 @@ const runs = [
   ['spike', 'MB', 2],
   ['spike', 'OPP', 1],
   ['spike', 'OPP', 2],
+  // from the back row (the fourth value is the place in the rotation): the outside's pipe and bic, the opposite's D and Fast D
+  ['spike', 'OH', 0, 6],
+  ['spike', 'OH', 1, 6],
+  ['spike', 'OPP', 0, 1],
+  ['spike', 'OPP', 1, 1],
   ['block', 'MB'],
   ['receive', 'L'],
   ['setter', 'S'],
@@ -382,10 +387,10 @@ const runs = [
   ['match', 'OH'],
   ['match', 'S'],
 ];
-for (const [mode, pos, call = 0] of runs) {
+for (const [mode, pos, call = 0, at = null] of runs) {
   const r = await page.evaluate(
-    ([mode, pos, call]) => {
-      window.start(mode, pos, false, 'perfect', call);
+    ([mode, pos, call, at]) => {
+      window.start(mode, pos, false, 'perfect', call, at);
       const g = window.__court;
       for (let i = 0; i < 60 * 30; i++) g.play(1 / 60);
       // a rally plays on (up to 4 min) until the user has played the ball and a point has ended: whether
@@ -416,11 +421,11 @@ for (const [mode, pos, call = 0] of runs) {
         events: window.log.length,
       };
     },
-    [mode, pos, call],
+    [mode, pos, call, at],
   );
-  const key = call ? `${mode}_${pos}_call${call + 1}` : `${mode}_${pos}`;
+  const key = `${mode}_${pos}${at ? `_at${at}` : ''}${call ? `_call${call + 1}` : ''}`;
   report.modes[key] = r;
-  console.log(mode, pos + (call ? ` call${call + 1}` : ''), JSON.stringify(r));
+  console.log(mode, pos + (at ? ` at ${at}` : '') + (call ? ` call${call + 1}` : ''), JSON.stringify(r));
   // what each drill's bot has to touch; the perfect bot should mostly grade Perfect
   const kind = { spike: 'spike', free: 'spike', block: 'block', receive: 'pass', setter: 'set', serve: 'serve' }[mode];
   const count = (k, grade) =>
@@ -1260,6 +1265,36 @@ phase('probes');
           chip.click();
           look(`train at ${venue.textContent} as ${chip.textContent}`, document.querySelector('.menu'));
         }
+        // the Spike Drill's "Stand at": whoever you are and wherever you stand, its keys, its places and PLAY stay where they are
+        const spots = () => {
+          const at = {};
+          const note = (name, e) => {
+            const r = e.getBoundingClientRect();
+            at[name] = `${Math.round(r.left)},${Math.round(r.top)}`;
+          };
+          for (const e of document.querySelectorAll('.view.on .block-keys .key-row'))
+            if (e.offsetParent) note(`key ${e.querySelector('.key-cap').textContent}`, e);
+          document.querySelectorAll('.view.on .place-cell').forEach((e, i) => note(`place ${i}`, e));
+          note('PLAY', document.querySelector('.view.on .play-btn'));
+          return at;
+        };
+        const still = {};
+        let stood = 0;
+        for (const chip of document.querySelectorAll('.view.on .pos-chip')) {
+          chip.click();
+          for (const cell of document.querySelectorAll('.view.on .place-cell')) {
+            if (cell.disabled) continue;
+            cell.click();
+            if (cell.classList.contains('on')) stood++;
+            look(`train as ${chip.textContent} at ${cell.textContent}`, document.querySelector('.menu'));
+            for (const [name, xy] of Object.entries(spots()))
+              if ((still[name] ??= xy) !== xy) out.push(`train as ${chip.textContent} at ${cell.textContent}: ${name} moved`);
+          }
+          // (a libero has nowhere to stand: the panel keeps still for them too)
+          for (const [name, xy] of Object.entries(spots()))
+            if ((still[name] ??= xy) !== xy) out.push(`train as ${chip.textContent}: ${name} moved`);
+        }
+        if (stood !== 18) out.push(`train: ${stood} places could be picked, not 18`);
         for (const name of ['Play', 'Learn']) {
           document.querySelector(`.nav-btn[aria-label=${name}]`).click();
           look(name, document.querySelector('.menu'));

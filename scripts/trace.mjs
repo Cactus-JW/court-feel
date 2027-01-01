@@ -101,6 +101,9 @@ const RUNS = [
   { mode: 'match', pos: 'MB', bot: 'good' },
   { mode: 'match', pos: 'S', bot: 'good' },
   { mode: 'match', pos: 'L', bot: 'good' },
+  // from the back row (`at`, the place in the rotation): the outside's pipe and the opposite's D, both off the 3 m line
+  { mode: 'spike', pos: 'OH', bot: 'good', at: 6 },
+  { mode: 'spike', pos: 'OPP', bot: 'good', at: 1 },
 ];
 
 /**
@@ -428,14 +431,14 @@ function holdTheClock() {
  * `window.__court` only, so the same reader works on both builds of a comparison. When a refactor
  * moves one of these fields, this function is where both shapes are read.
  */
-function playOne({ mode, pos, bot, slowmo = false, block = 0, seconds, seed, replay = null }) {
+function playOne({ mode, pos, at, bot, slowmo = false, block = 0, seconds, seed, replay = null }) {
   const g = window.__court;
   // a replay stops the clock until someone watches it: there is no one here
   g.settings.replays = false;
   g.settings.firstPerson = false;
   g.settings.slowmoAssist = slowmo;
   g.rng.reseed(seed);
-  g.startMode(mode, pos);
+  g.startMode(mode, pos, at);
   window.__menu.showStart(false);
   // the hands: an autopilot's, logged as they play (where the build can), or that log played back
   const canLog = 'handsLog' in g;
@@ -541,7 +544,7 @@ function playOne({ mode, pos, bot, slowmo = false, block = 0, seconds, seed, rep
  * from, which is the same on every machine. Like `playOne`, it reads the game through
  * `window.__court` only, and is where both shapes are read when a refactor moves something.
  */
-function watchOne({ mode, pos, bot, slowmo = false, block = 0, lesson = null, lessonKeys = [], seconds, seed }) {
+function watchOne({ mode, pos, at, bot, slowmo = false, block = 0, lesson = null, lessonKeys = [], seconds, seed }) {
   const g = window.__court;
   g.settings.replays = false;
   g.settings.firstPerson = false;
@@ -591,7 +594,7 @@ function watchOne({ mode, pos, bot, slowmo = false, block = 0, lesson = null, le
 
   // the HUD is listened to from before the drill or the lesson starts: its title and the coach's first words are part of what is shown
   if (lesson) g.beginTutorial({ lesson, replay: true });
-  else g.startMode(mode, pos);
+  else g.startMode(mode, pos, at);
   window.__menu.showStart(false);
   if (!lesson) g.enableBot(bot);
   // a lesson's hands: `LESSON_KEYS`, over and over
@@ -1062,13 +1065,13 @@ function keysOne({
  * paint is handed the same scene. It returns the different pictures, as PNGs, and which paint gave
  * which. One picture is the only right answer.
  */
-function paintOne({ mode, pos, bot, block = 0, seconds, paints, seed }) {
+function paintOne({ mode, pos, at, bot, block = 0, seconds, paints, seed }) {
   const g = window.__court;
   g.settings.replays = false;
   g.settings.firstPerson = false;
   g.settings.slowmoAssist = false;
   g.rng.reseed(seed);
-  g.startMode(mode, pos);
+  g.startMode(mode, pos, at);
   window.__menu.showStart(false);
   g.enableBot(bot);
   const frames = Math.round(seconds * 60);
@@ -1132,7 +1135,7 @@ async function openPage(browser, url, label) {
 const nameOf = (run) =>
   run.lesson
     ? `lesson/${run.lesson}`
-    : `${run.mode}/${run.pos}/${run.bot}${run.slowmo ? '/slow-mo assist' : ''}${run.block ? `/${['single', 'double'][run.block - 1]} block` : ''}`;
+    : `${run.mode}/${run.pos}/${run.bot}${run.at ? `/at ${run.at}` : ''}${run.slowmo ? '/slow-mo assist' : ''}${run.block ? `/${['single', 'double'][run.block - 1]} block` : ''}`;
 
 /** play every drill in a built app and return the traces. `replayHands`: also play each again from its logged hands */
 async function record(dist, label, replayHands = false) {

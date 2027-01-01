@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { FX } from '../config';
+import { COURT, FX } from '../config';
 import type { FloorPoly } from '../game/blockShadow';
 import type {
   ApproachGuideState,
   DrillMarkers,
   GuideMark,
   HaloMark,
+  LineMark,
   MachineMark,
   RingMark,
   ShadowMark,
@@ -279,6 +280,28 @@ export class SceneMarkers implements DrillMarkers {
         egeo.computeBoundingSphere();
       },
     };
+  }
+
+  attackLine(): LineMark {
+    const L = FX.attackLine;
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(COURT.halfWidth * 2, L.width),
+      // (pulled further towards the camera than the court is, or the court draws over it: see `blockShadow`)
+      new THREE.MeshBasicMaterial({
+        color: L.colour,
+        transparent: true,
+        opacity: L.opacity,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    // its far edge is the line's own: a foot on anything lit is in the front zone
+    m.position.set(0, 0.011, COURT.attackLine - L.width / 2);
+    m.renderOrder = 2;
+    return this.add(m);
   }
 
   approachGuide(): GuideMark {

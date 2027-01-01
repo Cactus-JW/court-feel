@@ -707,7 +707,8 @@ export class Game implements AiHost {
   }
 
   // ------------------------------------------------------------ modes
-  startMode(id: ModeId, pos: PositionId): void {
+  /** `at`: your place in the rotation, for the Spike Drill (none: the position's own) */
+  startMode(id: ModeId, pos: PositionId, at?: number | null): void {
     if (this.rewind.active) this.leaveRewind();
     this.mode?.teardown();
     this.bot = null;
@@ -721,7 +722,7 @@ export class Game implements AiHost {
     this.ball.lastTouch = null;
     if (pos !== this.position || this.me.role !== pos) this.setUserPosition(pos);
     this.modeId = id;
-    const mode = createMode(id, this, pos);
+    const mode = createMode(id, this, pos, at);
     this.mode = mode;
     this.hud.setStreak(0);
     this.hud.setSpeed(null);

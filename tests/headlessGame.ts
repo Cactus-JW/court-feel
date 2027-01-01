@@ -65,6 +65,8 @@ export interface HeadlessOptions {
   autoUser?: boolean;
   /** the player's toss sets off the run-up and the jump under it, as in the app (`Game.autoRun`); without it they run and jump by their own keys */
   autoRun?: boolean;
+  /** the Spike Drill: your place in the rotation (none: the position's own) */
+  at?: number;
   /** told of every touch and call, after the game's own log, and of the ball on the floor, the net or a post, and a float breaking */
   watch?: Partial<Pick<SimulationHooks, 'contact' | 'aiContact' | 'outcome' | 'ballEvent' | 'floatBreak'>>;
 }
@@ -197,7 +199,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
   };
 
   // a real drill plays here: it takes the scene's place as the simulation's drill
-  const mode = createMode(id, host, pos);
+  const mode = createMode(id, host, pos, o.at);
   sim.drill = mode;
   mode.setup();
 

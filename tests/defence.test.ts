@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI, COURT } from '../src/config';
 import { attackKind, pinShade, readSpots, seamSpot } from '../src/ai/defence';
+import { D_PLAY } from '../src/game/plays';
 
 const W = COURT.halfWidth;
 const D = AI.defence;
@@ -40,6 +41,21 @@ describe('perimeter defence: where each defender reads to (Mini Rally)', () => {
     // and the same on the other side
     const o = readSpots(AI, { x: -4.0, off: 0.9, kind: 'pin' });
     expect(o.OH2!.x).toBeCloseTo(-(4.0 + pinShade(AI) - AI.middle.closeGap - D.handHalf) + D.middleBackCross, 6);
+  });
+
+  it('against a back-row ball at the pin the cross digger comes out of the block, into the court it leaves open: nearer the cross shot than the shadow', () => {
+    // the D as we face it: at our left, met 2 m off the net. From that far back the block hides less court
+    const a = { x: -D_PLAY.lane.x, off: D_PLAY.lane.z, kind: 'pin' } as const;
+    const digger = readSpots(AI, a).S!;
+    const at = (xNet: number) => a.x + (xNet - a.x) * ((a.off + D.digDepth) / a.off);
+    const shadow = at(-(D_PLAY.lane.x + pinShade(AI) - AI.middle.closeGap - D.handHalf));
+    // a cross shot to a metre inside the far sideline, 7 m deep, as it goes past the diggers
+    const cross = a.x + (W - 1 - a.x) * ((a.off + D.digDepth) / (a.off + 7));
+    expect(cross - digger.x).toBeGreaterThan(0);
+    expect(cross - digger.x).toBeLessThan(digger.x - shadow);
+    // and a step and an arm from the ball's line, square to it (beside the block it went by 1.9 m away)
+    const square = Math.cos(Math.atan2(W - 1 - a.x, a.off + 7));
+    expect((cross - digger.x) * square).toBeLessThan(1.2);
   });
 
   it('the off-blocker (left front) pulls off the net to ~3 m, ~3 m in from the sideline; the right front blocks', () => {

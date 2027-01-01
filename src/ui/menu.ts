@@ -38,14 +38,17 @@ import { yourHitStyle } from '../character/hitCast';
 import { BUILD, BUILD_LABEL } from '../core/build';
 import { isCustomBody, resolveBody, setBodyValue, spikeReach, topSpikeKmh } from '../game/body';
 import type { MatchReport } from '../game/matchStats';
-import { isModeId, MODE_INFO, type ModeId } from '../game/modes/mode';
+import { isModeId, MODE_INFO, playable, type ModeId } from '../game/modes/mode';
+import { PLACES } from '../game/rotation';
+import { spikePlaceFor } from '../game/spikePlaces';
 import type { Lesson } from '../game/tutorial';
 import { presetOf } from '../core/graphics';
 import { applyHelpLevel, helpLevelOf } from '../core/helpLevel';
 import { athleteStats } from './athleteStats';
-import { ALL_CONTROLS, DRILL_INFO, HITTERS, MATCH_LENGTHS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
+import { ALL_CONTROLS, DRILL_INFO, drillKeyRows, MATCH_LENGTHS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
 import { matchEndSide, matchEndView } from './matchEnd';
+import { PlacePicker, savedPlace } from './placePicker';
 import { buildPlayDesigner } from './playDesigner';
 import { releasesUpTo, whatsNewDue, type Release } from './whatsNew';
 
@@ -148,9 +151,8 @@ function keyList(keys: readonly KeyHint[], cls = ''): HTMLElement {
 
 /** a mode's keys for the keyboard and for touch: CSS shows the one for the controls in use */
 function drillKeys(mode: ModeId, pos: PositionId): HTMLElement[] {
-  // set calls are a hitter's: a setter or a libero has none
-  const mine = (keys: readonly KeyHint[]) => keys.filter((k) => (!k.hitters || HITTERS.includes(pos)) && (!k.who || k.who.includes(pos)));
-  return [keyList(mine(DRILL_INFO[mode].keys), 'only-kb'), keyList(mine(DRILL_INFO[mode].touch), 'only-tc')];
+  const { keys, touch } = drillKeyRows(mode, pos);
+  return [keyList(keys, 'only-kb'), keyList(touch, 'only-tc')];
 }
 
 function courtGlyph(id: PositionId, on: boolean): string {
@@ -165,7 +167,8 @@ function courtGlyph(id: PositionId, on: boolean): string {
 export interface MenuCallbacks {
   /** the settings a first visit starts with on this device (Settings, Reset) */
   defaultSettings(): Settings;
-  play(mode: ModeId, pos: PositionId): void;
+  /** `at`: the place in the rotation picked for the Spike Drill (null: the position's own) */
+  play(mode: ModeId, pos: PositionId, at: number | null): void;
   /** the welcome's main button: start the lesson, or carry on from where it was left */
   playTutorial(): void;
   /** Learn's lesson button once the lesson is done or skipped: the lesson from the top */
@@ -212,6 +215,8 @@ export class Menu {
   /** the mode PLAY and Continue start: the last one picked or played */
   mode: ModeId = 'spike';
   pos: PositionId = 'OH';
+  /** where each position stands in the Spike Drill, once a place was picked for it */
+  private places: Partial<Record<PositionId, number>> = {};
   private view: View = 'home';
   /** the drill selected under Train */
   private trainSel: ModeId = 'spike';
@@ -292,6 +297,10 @@ export class Menu {
       const saved = JSON.parse(localStorage.getItem('courtfeel.menu') || '{}');
       if (isModeId(saved?.mode)) this.mode = saved.mode;
       if (isPositionId(saved?.pos)) this.pos = saved.pos;
+      for (const id of POSITION_IDS) {
+        const at = savedPlace(id, saved?.places?.[id]);
+        if (at !== null) this.places[id] = at;
+      }
       // saves from before the flag existed were only ever written by PLAY
       this.played = typeof saved?.played === 'boolean' ? saved.played : isModeId(saved?.mode);
     } catch {
@@ -714,7 +723,9 @@ export class Menu {
       eyebrow.textContent = this.played ? 'Pick up where you left off' : 'A good place to start';
       go.firstChild!.textContent = this.played ? 'CONTINUE' : 'PLAY';
       title.textContent = MODE_INFO[this.mode].title;
-      sub.textContent = `${POSITIONS[this.pos].name} · ${this.settings.firstPerson ? 'first' : 'third'} person · ${netLabel(this.settings.womenNet).toLowerCase()}`;
+      const at = this.mode === 'spike' ? this.places[this.pos] : undefined;
+      const where = at && at !== spikePlaceFor(this.pos)?.at ? ` · at ${at}, ${PLACES[at - 1]}` : '';
+      sub.textContent = `${POSITIONS[this.pos].name}${where} · ${this.settings.firstPerson ? 'first' : 'third'} person · ${netLabel(this.settings.womenNet).toLowerCase()}`;
     });
     const doors = h('div', 'doors');
     const door = (id: View, icon: IconName, strap: string, body: string, foot: string) => {
@@ -784,7 +795,7 @@ export class Menu {
     const title = h('h2', 'panel-t');
     const about = h('p', 'panel-b');
     const scored = h('p', 'panel-n');
-    const mid = h('div', 'panel-mid');
+    const mid = h('div', 'panel-mid setup-first');
     const keys = h('div', 'block block-keys');
     const keyBox = h('div', 'key-box');
     const all = btn('link', 'All controls');
@@ -794,8 +805,16 @@ export class Menu {
     plays.onclick = () => this.openSheet('plays', plays);
     keys.append(txt('div', 'eyebrow', 'Keys for this drill'), keyBox, all, plays);
     const setup = h('div', 'panel-setup');
-    setup.append(this.posPicker());
-    mid.append(keys, setup);
+    const place = new PlacePicker();
+    for (const [at, b] of place.cells)
+      b.onclick = () => {
+        this.selectPlace(this.pos, at);
+        this.save();
+      };
+    place.instead.onclick = () => this.selectMode('receive');
+    setup.append(this.posPicker(), place.el);
+    // (side by side the keys are on the left. In a narrow window they go under what you pick, which their number then can't move)
+    mid.append(setup, keys);
     const foot = h('div', 'panel-foot');
     const summary = btn('link summary');
     summary.onclick = () => this.openSettings(summary);
@@ -811,6 +830,9 @@ export class Menu {
       scored.replaceChildren(txt('b', '', 'Scored on'), ` · ${d.scored}`);
       keyBox.replaceChildren(...drillKeys(this.trainSel, this.pos));
       plays.hidden = this.trainSel !== 'setter';
+      place.el.hidden = this.trainSel !== 'spike';
+      place.draw(this.pos, this.places[this.pos]);
+      go.disabled = !playable(this.trainSel, this.pos);
       // (the Setter Drill's assist is the set's own)
       const [name, v] =
         this.trainSel === 'setter' ? ['Set aim assist', this.settings.setAimAssist] : ['Aim assist', this.settings.aimAssist];
@@ -1122,19 +1144,29 @@ export class Menu {
   // ---------------------------------------------------------------- actions
 
   private go(mode: ModeId): void {
+    // no such drill for this position (a libero's Spike Drill, from CONTINUE or the end of a match): Train says why
+    if (!playable(mode, this.pos)) {
+      this.selectMode(mode);
+      if (this.cb.playing()) this.cb.quit();
+      this.setView('train');
+      return;
+    }
     this.mode = mode;
     this.lastPlayed = mode;
     this.played = true;
     this.save();
     // a first-time visitor who went to the drills by the nav has chosen them over the lesson, as Skip does
     if (this.cb.tutorialOffer() === 'new') this.cb.declineTutorial();
-    this.cb.play(this.mode, this.pos);
+    this.cb.play(this.mode, this.pos, this.places[this.pos] ?? null);
   }
 
   /** remember the last drill and position for the next visit */
   private save(): void {
     try {
-      localStorage.setItem('courtfeel.menu', JSON.stringify({ mode: this.lastPlayed, pos: this.pos, played: this.played }));
+      localStorage.setItem(
+        'courtfeel.menu',
+        JSON.stringify({ mode: this.lastPlayed, pos: this.pos, played: this.played, places: this.places }),
+      );
     } catch {
       /* ignore */
     }
@@ -1142,6 +1174,12 @@ export class Menu {
 
   selectPos(id: PositionId): void {
     this.pos = id;
+    this.sync();
+  }
+
+  /** where `pos` stands in the Spike Drill (one it may not attack from is left as it was) */
+  selectPlace(pos: PositionId, at: number): void {
+    if (savedPlace(pos, at) !== null) this.places[pos] = at;
     this.sync();
   }
 

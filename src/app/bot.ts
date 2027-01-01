@@ -37,6 +37,8 @@ interface DrillView {
   /** the hitter's routes and the one it is calling (the Mini Rally): where its run starts */
   routes?(): RouteView | null;
   serveIsMine?(): boolean;
+  /** a back-row run leaves the floor at least this far off the net */
+  takeoffBehind?: number;
 }
 const drillView = (g: Game): DrillView | null => g.mode as unknown as DrillView | null;
 
@@ -371,14 +373,18 @@ export class SpikeBot {
       const p = planQuick(me, now, quickSpot(sx, me.side), tSet, 0, 0, hold);
       if (p) best = { tStart: p.tStart, tPress: p.tPress, tc: p.tc, contact: p.contact, dir: p.dir };
     }
-    for (let iter = 0; iter < 3 && !quick && !early; iter++) {
+    // a back-row hitter leaves the floor behind the 3 m line: a run that would not is planned again with
+    // the feet that much further back, as `planApproach` does
+    const behind = drill?.takeoffBehind ?? 0;
+    let back = 0;
+    for (let iter = 0; iter < (behind > 0 ? 5 : 3) && !quick && !early; iter++) {
       const hc = off.y + H * 0.97;
       const tc = pred.descendThrough(hc, now);
       if (tc < 0) return;
       pred.posAt(tc, this.b);
       const contact = new THREE.Vector3(this.b.x, this.b.y, this.b.z);
       this.aimYawGuess = yawFromDir(aim.x - contact.x, aim.z - contact.z);
-      const feet = new THREE.Vector3(contact.x - off.x, 0, contact.z - off.z);
+      const feet = new THREE.Vector3(contact.x - off.x, 0, contact.z - off.z + back * me.side);
       const dir = new THREE.Vector3(feet.x - me.pos.x, 0, feet.z - me.pos.z);
       const total = dir.length();
       dir.normalize();
@@ -401,7 +407,9 @@ export class SpikeBot {
       }
       const r = this.simulate(lo, tPress, hold, dir, tc);
       best = { tStart: lo, tPress, tc, contact, dir };
-      if (Math.abs(r.jumpH - H) < 0.01) break;
+      const short = behind > 0 ? behind - this.sim!.takeoffPos.z * me.side : 0;
+      if (short > 0.01) back += short + 0.02;
+      else if (Math.abs(r.jumpH - H) < 0.01) break;
       H = r.jumpH;
     }
     if (!best) return;

@@ -5,6 +5,7 @@ import type { Stick } from '../src/core/input';
 import { TouchPad, type PadButton, type PadInput } from '../src/core/touchPad';
 import { Athlete } from '../src/game/athlete';
 import { readIntent } from '../src/game/intent';
+import { SET_PLAYS } from '../src/game/plays';
 import { UserController } from '../src/game/userController';
 import { Hud } from '../src/ui/hud';
 import {
@@ -672,7 +673,9 @@ describe('touch: a tap off the open route panel closes it', () => {
     const step = () => {
       if (input.consumePress('KeyC')) panel.open = !panel.open;
     };
-    return { input, panel, ...controlsRig(input, {}, step, panel) };
+    // (a hitter in the drill always has routes: the chips are made from them)
+    const routes = { position: 'OH', plays: SET_PLAYS.OH, on: 0, play: null, high: false };
+    return { input, panel, ...controlsRig(input, { routeView: () => routes }, step, panel) };
   }
 
   it('a finger on the stick closes it and starts the run', () => {
