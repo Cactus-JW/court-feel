@@ -12,6 +12,72 @@
       rel="icon"
       href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2246%22 fill=%22%23f6c82e%22 stroke=%22%231c4aa8%22 stroke-width=%228%22/></svg>"
     />
+    <script>
+      // The game's files did not load: say so and load the page again, instead of staying blank.
+      // Why it happens: a new version reaches Cloudflare's servers one by one. Until it is on all of them, one can
+      // hand out this page and the next not have the files it names. On 30 December 2026 that went on for about a
+      // minute after a deploy, so the waits (in seconds) add up to a minute.
+      // It is written here, and not in src/, because src/ is what did not load.
+      (() => {
+        const KEY = 'courtfeel.loadTries';
+        const WAITS = [1, 2, 4, 8, 15, 30];
+        let failed = false;
+
+        const say = (text, button) => {
+          if (!document.body) return addEventListener('DOMContentLoaded', () => say(text, button));
+          const box = document.createElement('div');
+          box.id = 'load-again';
+          box.setAttribute('role', 'status');
+          // its own style: the stylesheet may be the file that is missing
+          box.style.cssText =
+            'position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+            'gap:16px;padding:16px;text-align:center;background:#07080c;color:#fff;font:16px/1.45 system-ui,sans-serif';
+          const p = document.createElement('p');
+          p.textContent = text;
+          box.append(p);
+          if (button) {
+            const b = document.createElement('button');
+            b.textContent = 'RELOAD';
+            b.style.cssText = 'padding:12px 24px;border:0;border-radius:8px;background:#f6c82e;color:#07080c;font:inherit;font-weight:800';
+            b.addEventListener('click', () => location.reload());
+            box.append(b);
+          }
+          document.body.append(box);
+        };
+
+        const onError = (e) => {
+          const el = e.target;
+          const ours = el && (el.tagName === 'SCRIPT' || (el.tagName === 'LINK' && el.rel === 'stylesheet'));
+          if (!ours || failed) return;
+          failed = true;
+          // the count outlives the reload. With no storage to keep it in, reloading by itself might never end
+          let tries;
+          try {
+            tries = Number(sessionStorage.getItem(KEY)) || 0;
+            if (tries < WAITS.length) sessionStorage.setItem(KEY, String(tries + 1));
+            else sessionStorage.removeItem(KEY); // RELOAD starts over
+          } catch {
+            tries = WAITS.length;
+          }
+          if (tries < WAITS.length) {
+            say('Court Feel did not load. It may have just been updated. Trying again…', false);
+            setTimeout(() => location.reload(), WAITS[tries] * 1000);
+          } else say('Court Feel did not load. Check your connection, then reload.', true);
+        };
+
+        // a file that fails to load tells its own element only, and does not bubble: listen on the way down
+        addEventListener('error', onError, true);
+        addEventListener('load', () => {
+          if (failed) return;
+          removeEventListener('error', onError, true);
+          try {
+            sessionStorage.removeItem(KEY);
+          } catch {
+            /* no storage: nothing was counted */
+          }
+        });
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

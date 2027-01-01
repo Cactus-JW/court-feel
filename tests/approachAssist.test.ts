@@ -481,6 +481,7 @@ describe('the approach assist in the Spike Drill', () => {
 describe('the approach assist in the Mini Rally: off the net on every pass, and any set to you', () => {
   const facts = {
     frontRowHitter: true,
+    backRowHitter: false,
     playingIt: false,
     ourSide: true,
     touches: 1,
@@ -501,6 +502,18 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     expect(rallyAttackPhase({ ...theirs, defending: false })).toBe(null);
     // a ball off our own block, coming down on our side, is defended the same way
     expect(rallyAttackPhase({ ...facts, touches: 0, defending: true })).toBe('start');
+  });
+  it('a back-row hitter (a match: the pipe, the D) defends a ball to defend, and goes to their run’s start on our pass', () => {
+    const back = { ...facts, frontRowHitter: false, backRowHitter: true };
+    // their attack, their free ball, a ball off a block: the back row digs it, nobody leaves their place for a run
+    expect(rallyAttackPhase({ ...back, ourSide: false, touches: 0, defending: true })).toBe(null);
+    expect(rallyAttackPhase({ ...back, touches: 0, defending: true })).toBe(null);
+    // our pass is up: to where the run starts, behind the 3 m line (also after passing it themselves)
+    expect(rallyAttackPhase(back)).toBe('start');
+    expect(rallyAttackPhase({ ...back, byMe: true })).toBe('start');
+    expect(rallyAttackPhase({ ...back, playingIt: true })).toBe(null);
+    expect(rallyAttackPhase({ ...back, overpass: true })).toBe(null);
+    expect(rallyAttackPhase({ ...back, touches: 2, setForMe: true, setForThisTouch: true })).toBe('set');
   });
   it('between points nothing is run: a touch from the point before is never a ball to run', () => {
     expect(rallyAttackPhase({ ...facts, live: false })).toBe(null);
@@ -1039,6 +1052,95 @@ describe('the timing rings: when to start your run and when to press jump', () =
     expect(ringMet(-0.01, -0.02)).toBe(false);
     expect(ringMet(0.01, null)).toBe(false);
     expect(ringMet(null, 0)).toBe(false);
+  });
+
+  it("wherever you wait, the rings keep the time of a run from your run's start: off it, at the net, or turned to watch the pass", () => {
+    const start = { x: -4.85, z: 3.7 };
+    const at = hitter(start.x, start.z);
+    const { contact, tc } = contactAt(at, -4.05, 2.2);
+    const target: AttackTarget = { kind: 'point', contact, tc, key: 'b' };
+    const right = new RunCue().update(at, target, 0, NO_BALL, { ...start, away: false })!;
+    for (const [x, z, yaw] of [
+      [-3, 0.8, 0],
+      [-1.5, 7.5, 0],
+      [3.5, 6, 0],
+      [-3.2, 4.5, -Math.PI / 2],
+    ] as const) {
+      const a = hitter(x, z);
+      a.yaw = yaw;
+      const p = new RunCue().update(a, target, 0, NO_BALL, { ...start, away: true })!;
+      expect(p, `from ${x}, ${z}`).not.toBe(null);
+      expect(Math.abs(p.tStart - right.tStart)).toBeLessThan(0.05);
+      expect(Math.abs(p.tPress - right.tPress)).toBeLessThan(0.05);
+    }
+  });
+
+  it("a ball you can't reach from where you stand still has its rings: the time of the jump is the ball's, not yours", () => {
+    const a = hitter(3.5, 7);
+    const { contact, tc } = contactAt(a, -4.05, 1.3);
+    const p = new RunCue().update(a, { kind: 'point', contact, tc, key: 'b' }, 0, NO_BALL, { x: -4.85, z: 3.7, away: false })!;
+    expect(p).not.toBe(null);
+    const right = new RunCue().update(hitter(), { kind: 'point', contact, tc, key: 'b' }, 0, NO_BALL)!;
+    expect(Math.abs(p.tPress - right.tPress)).toBeLessThan(0.05);
+  });
+
+  it('every ball our setter can set has the same hint, wherever you stand, whoever it goes to: both rings before the set, off a good pass and off a HIGH! one', () => {
+    for (const pos of ['OH', 'OPP'] as const) {
+      const calls = new Set<string>();
+      let balls = 0;
+      let others = 0;
+      for (let seed = 1; seed <= 3; seed++) {
+        // (idle hands and no assist: you never go to your run's start by yourself)
+        const game = headlessGame('rally', pos, seed, { level: 'club' });
+        const mode = game.mode as MiniRally;
+        const home = mode.home;
+        const me = game.seat.athlete;
+        let pass: unknown = null;
+        let shown = false;
+        let call = '';
+        for (let f = 0; f < 120 * 60; f++) {
+          game.frame();
+          const lt = game.sim.ball.lastTouch;
+          if (lt?.side === 1 && home.touches === 1 && lt.kind !== 'serve' && lt.athlete !== me) {
+            if (lt !== pass) shown = false;
+            pass = lt;
+            const read = home.read?.touch === lt ? home.read : null;
+            call = read && !read.bumps ? read.call : '';
+            shown ||= game.rings.run !== null && game.rings.jump !== null;
+          } else if (pass && lt?.kind === 'set' && lt.side === 1 && lt.athlete !== me) {
+            pass = null;
+            if (call === '' || call === 'help') continue;
+            expect(shown, `${pos} seed ${seed}, ${game.sim.simTime.toFixed(1)} s, a pass called ${call}`).toBe(true);
+            balls++;
+            calls.add(call);
+            if (home.setFor !== me) others++;
+          } else pass = null;
+        }
+      }
+      expect(balls).toBeGreaterThan(10);
+      expect(others).toBeGreaterThan(0);
+      expect([...calls]).toContain('out');
+    }
+  }, 60_000);
+
+  it('the Spike Drill keeps its rings when you wander off your spot under the toss', () => {
+    const game = headlessGame('spike', 'OH');
+    const lane = laneFor('OH', 1);
+    let sets = 0;
+    let was: unknown = null;
+    for (let f = 0; f < 30 * 60 && sets < 2; f++) {
+      const lt = game.sim.ball.lastTouch;
+      // (across the court as the ball leaves the coach: too far to make this one)
+      if (lt?.kind === 'feed' && lt !== was) game.seat.place(-lane.sx, 7.5, 0);
+      game.frame();
+      if (lt?.kind === 'set' && lt !== was) {
+        sets++;
+        game.frame();
+        expect(game.rings.jump).not.toBe(null);
+      }
+      was = lt;
+    }
+    expect(sets).toBe(2);
   });
 
   it("the Spike Drill times your run off the coach's toss: the run ring is closing on you before the set goes up", () => {
