@@ -2607,7 +2607,10 @@ export class AthleteView {
       else if (onFloor > 0) target.lerp(this.floorHand(s, _c1), onFloor);
       // (nor the hands on the ball in a set: they are at it from the touch on, however late it was played)
       // (but for an arm that was out for balance, the ball to be set with the other one: it comes in as an arm does)
-      const whips = (hitting && rate >= 80) || this.snapArms || this.hideHead || (this.sm.on && !!act?.resolved && !this.setFree[i]);
+      // (a run-up's arm is not swinging at the ball yet: without the limit it caught up in one frame what it was behind as the run-up's pose was all the way in)
+      const runs = this.hit.w > 0 && !this.hit.swinging && a.state === 'ground';
+      const whips =
+        (hitting && rate >= 80 && !runs) || this.snapArms || this.hideHead || (this.sm.on && !!act?.resolved && !this.setFree[i]);
       this.clearNet(target, CHARACTER.netClear.wrist);
       if (whips) this.worldToBody(this.handAt[i].subVectors(target, a.rpos), this.handAt[i]);
       else this.handGoes(s, this.handAt[i], shoulder, target, 1 - onFloor, dt);

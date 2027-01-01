@@ -78,7 +78,7 @@ function run(side: 1 | -1, x: number, z: number, hand: 1 | -1, set: boolean): Ru
 /** passes that pull the setter off the net: behind the middle, in front of it, and to the hitting side */
 const PASSES = [
   [-1.5, 2.2],
-  [0.3, 1.9],
+  [0.4, 1.9],
   [0.8, 2.6],
   [2.2, 2.4],
 ];
