@@ -10,6 +10,8 @@ import {
   GRAPHICS_PRESETS,
   GRAPHICS_SECTIONS,
   HELP_LEVEL_IDS,
+  HIT_STYLES,
+  hitRole,
   isPositionId,
   LEVEL_IDS,
   LEVELS,
@@ -32,6 +34,7 @@ import {
   type Settings,
   type VenueId,
 } from '../config';
+import { yourHitStyle } from '../character/hitCast';
 import { BUILD, BUILD_LABEL } from '../core/build';
 import { isCustomBody, resolveBody, setBodyValue, spikeReach, topSpikeKmh } from '../game/body';
 import type { MatchReport } from '../game/matchStats';
@@ -1885,7 +1888,7 @@ export class Menu {
         return;
       }
       const d = this.cb.defaultSettings();
-      Object.assign(s, { ...d, bodies: s.bodies, hand: s.hand });
+      Object.assign(s, { ...d, bodies: s.bodies, hand: s.hand, hitStyles: s.hitStyles });
       changed();
       this.openSheet('settings');
     };
@@ -1895,7 +1898,7 @@ export class Menu {
     };
     // under the panel: it resets every group, not only the one shown
     const foot = h('div', 'set-foot');
-    foot.append(txt('p', 'rail-note', 'Height, jump, power and your hitting hand are under Athlete.'), reset);
+    foot.append(txt('p', 'rail-note', 'Height, jump, power, your hitting hand and how you hit are under Athlete.'), reset);
     const main = h('div', 'set-main');
     main.append(panels, foot);
     body.append(rail, main);
@@ -1911,7 +1914,7 @@ export class Menu {
   }
 
   /**
-   * Athlete: your position, and your hitting hand, height, vertical jump and spike power for it
+   * Athlete: your position, and your hitting hand, how you hit, height, vertical jump and spike power for it
    * (only your player, never the AI). The cards' stat bars follow the sliders.
    */
   private buildAthlete(): HTMLElement {
@@ -1965,6 +1968,7 @@ export class Menu {
         b.onclick = () => {
           s.hand = hand;
           handBtns.forEach((x, n) => setOn(x, (n === 1) === (s.hand === 'left')));
+          drawHits();
           drawCards();
           changed();
         };
@@ -1975,13 +1979,40 @@ export class Menu {
       handRow.append(this.rowText('Hitting hand'), hands);
       side.append(handRow);
 
+      // how you hit, for this position: the looks only (until you pick, the one for the position and your hand)
+      const hitRow = h('div', 'set-row stack');
+      const hits = h('div', 'chips hit-styles');
+      hits.setAttribute('role', 'group');
+      hits.setAttribute('aria-label', 'Hitting style');
+      const hitNote = txt('span', 'set-help', '');
+      hitNote.setAttribute('aria-live', 'polite');
+      const hitBtns = HIT_STYLES[hitRole(id)].map((style) => {
+        const b = btn('chip', style.name);
+        b.onclick = () => {
+          s.hitStyles[id] = style.id;
+          drawHits();
+          sum();
+          changed();
+        };
+        hits.append(b);
+        return b;
+      });
+      const drawHits = () => {
+        const mine = yourHitStyle(id, s.hand, s.hitStyles);
+        HIT_STYLES[hitRole(id)].forEach((style, n) => setOn(hitBtns[n], style === mine));
+        hitNote.textContent = `${mine.look}. From film of ${mine.after}. How it looks only: power, reach and timing stay the same.`;
+      };
+      drawHits();
+      hitRow.append(this.rowText('Hitting style'), hits, hitNote);
+      side.append(hitRow);
+
       const reach = h('div', 'reach');
       const defaults = h('div', 'set-help');
       const reset = btn('ghost-btn body-reset', `Reset ${p.short} to defaults`);
       const sum = () => {
         const b = resolveBody(id, s.bodies[id]);
         reach.replaceChildren(txt('span', '', 'Spike reach'), txt('b', '', `${spikeReach(b).toFixed(2)} m`));
-        reset.disabled = !isCustomBody(id, s.bodies[id]);
+        reset.disabled = !isCustomBody(id, s.bodies[id]) && !s.hitStyles[id];
       };
       const slider = (label: string, key: keyof BodyOverride) => {
         const lim = BODY[key];
@@ -2015,6 +2046,7 @@ export class Menu {
       defaults.textContent = `${p.short} default: ${p.height.toFixed(2)} m · ${Math.round(p.jump * 100)} cm · ${Math.round(topSpikeKmh(p.power))} km/h`;
       reset.onclick = () => {
         delete s.bodies[id];
+        delete s.hitStyles[id];
         changed();
         drawCards();
         drawBody();
