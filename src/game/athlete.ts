@@ -136,8 +136,12 @@ export interface Action {
   high?: HighDig | null;
   /** a toss: which serve it is for */
   serve?: ServeKind;
-  /** a set with the net hand (a ball over the net: src/game/oneHand.ts): a push in front or a flick back */
-  oneHand?: 'front' | 'back';
+  /**
+   * a set with one hand. The net hand, for a ball over the net (src/game/oneHand.ts): a push in
+   * front or a flick back. Or the dump at the top of a jump (`CONTACT.dump`): the hand away from
+   * the net, behind the ball and over it
+   */
+  oneHand?: 'front' | 'back' | 'dump';
 }
 
 /**
@@ -206,6 +210,8 @@ export class Athlete {
   chaseSide: 1 | -1 | 0 = 0;
   /** a point is on, so the other side of the net is open out wide (`keepToNet`); the simulation sets it every step from `ballLive` */
   pointOn = true;
+  /** the side along x the referee's stand is on (`keepToNet`, `diverClear`); the simulation sets it every step (`Simulation.refSide`) */
+  refSide: 1 | -1 = 1;
   /** 0..1 how low the body is bent to go under the net out wide (`PLAYER.duck`): drawn by `duckMotion.ts`, and it slows the run */
   duck = 0;
   /** a hurdle under way (`PLAYER.hurdle`): the way it goes over the boards (unit, world x/z), how long (s) it is in the air, which leg leads (-1 left, +1 right) */
@@ -315,6 +321,12 @@ export class Athlete {
   ballVel: { x: number; y: number; z: number } | null = null;
   /** assist nudge velocity in air */
   readonly airNudge = new THREE.Vector3();
+  /**
+   * Of two team-mates passing each other at the net, whether this one goes round the other (true)
+   * or keeps its line (`giveWay`), settled once for the two of them until they are clear. A `Map`
+   * on the athlete, so a flashback puts it back with them (a `WeakMap` in a module could not be).
+   */
+  readonly rounds = new Map<Athlete, boolean>();
   /** fraction of the run's speed kept through the plant (an AI pin hitter going inside keeps more: AI.insideRun) */
   plantCarry: number = PLAYER.plantCarry;
   /** the plant slows the run evenly up to the take-off (an AI hitter's run-up), not all at once */
@@ -420,6 +432,12 @@ export class Athlete {
       lerp(lerp(by[0], by[1], this.passHard), F.by, down),
       t - this.passT,
     );
+  }
+
+  /** how long (s) from `t` the feet are still on the last pass (`PLAYER.afterPass`) */
+  passHold(t: number): number {
+    const { still } = PLAYER.afterPass;
+    return Math.max(0, this.passT + lerp(still[0], still[1], this.passHard) - t);
   }
 
   /** teleport (no interpolation streak) */
@@ -857,7 +875,8 @@ export class Athlete {
    * where it was, as hands that meet the boards stop the body behind them.
    */
   private keepDiverClear(): void {
-    if (diverClear(this.pos.x, this.pos.z, dirFromYaw(this.yaw, _f), diveFront(this.height, this.stateT), this.height)) return;
+    if (diverClear(this.pos.x, this.pos.z, dirFromYaw(this.yaw, _f), diveFront(this.height, this.stateT), this.height, this.refSide))
+      return;
     this.pos.x = this.prevPos.x;
     this.pos.z = this.prevPos.z;
     this.vel.x = 0;
@@ -914,7 +933,8 @@ export class Athlete {
   dive(yaw: number): boolean {
     if (this.state !== 'ground' && this.state !== 'land') return false;
     // (nobody throws themselves at the boards or a post: a dive with no room for the body is not begun)
-    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), PLAYER.diveBody.reach * this.height, this.height)) return false;
+    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), PLAYER.diveBody.reach * this.height, this.height, this.refSide))
+      return false;
     this.state = 'dive';
     this.diveBlocked = false;
     this.stateT = 0;

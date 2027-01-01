@@ -124,7 +124,8 @@ Ask these in order and stop at the first yes.
   without saying what holds it, and what still needs a person is the map's
   `manual` lines, counted and not remembered. What it cannot tell: whether a
   check that is named holds the thing as well as the entry says.
-- **CI on every pull request.**
+- **CI on every pull request** (the end-to-end run, the repeat check and the trace
+  comparison once it is marked ready: a draft gets the rest).
 
 ### 3. Verification
 
@@ -212,6 +213,16 @@ Ask these in order and stop at the first yes.
   aim assist, and the player is walked back between reps, steps onto a set and
   goes up for it, all by the simulation and the seat, with the settings a new
   player has.
+- **A match by the rules** (`tests/matchScore.test.ts`, `tests/rotation.test.ts`,
+  `tests/match.test.ts`). The first two hold the rules with no court at all:
+  what wins a set and a match, who serves, when the teams change ends, who is
+  at which place after each rotation, who the libero is on for, and that every
+  serve-receive formation and the serving line-up are in rotational order. The
+  third plays the Match in the headless game: the seating in every rotation,
+  the player's own serve and its eight seconds, the back row's faults, a set's
+  end and the change of ends. It awards points to get to a set's end; no check
+  plays a whole set by rallies (`tests/verification.map.json` says what a
+  person looks at).
 - **Two players in one simulation** (`tests/seats.test.ts`): two seats, each
   handed its own intents, and the game replays from the log of both.
 - **What the game does for a player, on a bare seat** (`tests/seatRules.test.ts`):
@@ -237,6 +248,11 @@ Ask these in order and stop at the first yes.
   `#private` field is not in the snapshot and raises nothing (below), and a
   weak one only the app reaches, through the drawn bodies, fails in the
   browser, not in Node.
+  A snapshot goes on from the last one, and all through a Mini Rally each is
+  held to be exactly what one taken afresh would be, the drawn bodies too
+  (`tests/flashbackView.test.ts`). It does not go into a
+  frozen object (the pose tables of `src/character/`, which are made whole):
+  that nobody writes to what is inside one rests on review.
 - **Property tests** (`tests/properties.test.ts`). A fact that must hold for
   every input, tried on hundreds of seeded ones. They are for the bugs nobody
   wrote a case for. The inputs are seeded, so the tests are as repeatable as any

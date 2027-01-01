@@ -7,6 +7,7 @@ import { clashes, hitX } from '../src/game/setterCalls';
 import { Simulation } from '../src/game/simulation';
 import { solveApex } from '../src/physics/solve';
 import { SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type Slot } from '../src/ai/team';
+import { scene } from './scene';
 import { NO_HOOKS } from './simHooks';
 
 const DT = 1 / SIM.hz;
@@ -250,6 +251,45 @@ describe('AI setters run combination plays (Mini Rally)', () => {
     // and their next free ball can bring a new play
     theirFree();
     expect(t.play?.state).toBe('signalled');
+  });
+
+  it('a running play off a pass its setter then cannot get to (HELP!): the play is off, and a pin standing at the start of its called fast set waits for the high ball instead', () => {
+    AI.plays.receive = 1;
+    // (the whole game: the players move, and nobody's touch meets the ball, so what is watched is who runs)
+    const s = scene({ seed: 3, touches: 'none' });
+    const t = s.team(1, { place: 'receive' });
+    t.playsOn = true;
+    t.playPool = () => COMBOS.filter((c) => c.name === 'Go · 1 · Red');
+    s.sim.ballLive = false;
+    s.step();
+    expect(t.play?.state).toBe('signalled');
+    // the setter is nowhere near our pass (it dug the serve, say), and the pins wait at the start of their runs
+    t.players.get('S')!.place(-4, 8, 0);
+    const pins = (['OH1', 'OPP'] as const).map((slot) => {
+      const a = t.players.get(slot)!;
+      const h = t.brains.get(a)!.hitter!;
+      a.place(h.lane.sx, h.lane.sz, a.yaw);
+      return h;
+    });
+    // a pass to the setter's spot, coming down there (left alone it drops at the net): the play runs
+    s.send(
+      { from: { x: 2.4, y: 0.85, z: 6 }, to: { x: SETTER_SPOT.x - 0.1, y: 0.1, z: 0.3 }, apex: 4.1 },
+      { athlete: t.players.get('L')!, kind: 'pass', side: 1 },
+    );
+    s.step();
+    expect(t.play?.state).toBe('running');
+    // their runs planned, not yet under way: each stands at its start, as the setter reads the pass
+    let waiting = 0;
+    s.run(0.5, () => {
+      if (!t.read) waiting = pins.filter((h) => h.phase === 'approach' && s.sim.simTime < h.plan!.tStart).length;
+      return !!t.read;
+    });
+    expect(waiting).toBe(2);
+    expect(t.read?.call).toBe('help');
+    // HELP! the play is off, and nobody runs a fast set nobody will give: each waits for the high ball
+    expect(t.play?.state).toBe('off');
+    for (const h of pins) expect(h.phase).toBe('ready');
+    expect(pins.map((h) => h.lane.label)).toEqual(['Outside high ball (4)', 'Opposite back set (red)']);
   });
 
   it('a running play with nobody left to set on it: the play is off, so the hitters are back on the lanes the base sets go to', () => {
