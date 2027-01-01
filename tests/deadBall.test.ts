@@ -447,7 +447,8 @@ describe('the drills', () => {
     expect(points).toBe(6);
     expect(checked).toBeGreaterThan(SIM.hz);
     expect(mode.ballDead()).toBeTypeOf('boolean');
-  });
+    // six points of a Mini Rally: 1.6 to 2.7 s in CI
+  }, 30_000);
 
   it('Receive: after an ace nothing the passer does is a pass (no grade, no rating of a pass)', () => {
     const g = headlessGame('receive', 'L');

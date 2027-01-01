@@ -1,0 +1,7 @@
+# Response headers on Cloudflare (vercel.json says the same for Vercel): search engines index the
+# public site only, not the dev site, a preview or a workers.dev address.
+https://court-feel-dev.jackzxq.dev/*
+  X-Robots-Tag: noindex
+
+https://:worker.:account.workers.dev/*
+  X-Robots-Tag: noindex

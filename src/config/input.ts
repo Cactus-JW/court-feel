@@ -19,7 +19,7 @@ export const TOUCH = {
   /** push the stick past this deflection to approach / sprint (the outer ring), drop below `sprintOff` to stop running */
   sprintOn: 0.84,
   sprintOff: 0.6,
-  /** while loading a jump or in the air, a touch anywhere on the right half winds up the arm (the thumb does not have to find HIT) */
+  /** while loading a jump or in the air, a touch anywhere on the right half winds up the arm (the thumb does not have to find HIT); JUMP alone stays JUMP while a lesson waits for the jump */
   airHitAnywhere: true,
   /** rolling the thumb from JUMP onto HIT without lifting takes off and starts the wind-up */
   rollToHit: true,

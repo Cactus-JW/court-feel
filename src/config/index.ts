@@ -18,4 +18,5 @@ export * from './drills';
 export * from './display';
 export * from './serveForm';
 export * from './venues';
+export * from './graphics';
 export * from './app';

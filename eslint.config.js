@@ -46,7 +46,7 @@ const layerRules = Object.keys(layers.mayImport).map((layer) => {
 });
 
 export default defineConfig([
-  globalIgnores(['dist/', 'scripts/out/', 'shots/', '.claude/', 'coverage/']),
+  globalIgnores(['dist/', '.cloudflare/', 'scripts/out/', 'shots/', '.claude/', 'coverage/']),
   {
     files: ['**/*.{ts,js,mjs}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],

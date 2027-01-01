@@ -286,6 +286,29 @@ describe('together: the ball waits for you', () => {
     expect(c.tookOffAt).toBeCloseTo(SET.tPlant + SET.hold, 1);
   });
 
+  it('the lesson asks for the jump from the plant to the takeoff, and at no other time', () => {
+    const c = new Court();
+    expect(c.d.asksJump()).toBe(false);
+    c.held = { run: true };
+    c.until(() => c.out.waiting);
+    expect(c.d.asksJump()).toBe(true);
+    c.held = { run: true, jump: true };
+    c.until(() => c.state === 'load' && c.loadT > 0.1);
+    // let go half way through the load: it is still the jump it wants
+    c.held = {};
+    c.run(1);
+    expect(c.out.waiting).toBe(true);
+    expect(c.d.asksJump()).toBe(true);
+    c.held = { jump: true };
+    c.until(() => c.d.beat === 'draw');
+    expect(c.d.asksJump()).toBe(false);
+    // in the reps you drive nothing waits, so nothing is asked for
+    const slow = new Court(2);
+    slow.held = { run: true, jump: true };
+    slow.run(3);
+    expect(slow.d.asksJump()).toBe(false);
+  });
+
   it('in the air the ball waits for the arm, and the ring fills while it is held', () => {
     const c = new Court();
     c.held = { run: true, jump: true };
