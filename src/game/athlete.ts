@@ -21,11 +21,15 @@ import { bodyStats, type CustomBody } from './body';
 import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
 import type { DigFall, HighDig } from './digForm';
 import { diveSpeedAfter, diveStop } from './dive';
+import type { Lunge } from './pancake';
 import { diveFront, diverClear } from './diveRoom';
+import type { JoustForm } from './joust';
 import { duckAt, keepToNet } from './netLimits';
 import type { ServeRun } from './serveRun';
+import type { SoftShot } from './softShot';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
+import { hypot2 } from '../physics/hypot';
 
 export type AState = 'ground' | 'load' | 'air' | 'land' | 'dive' | 'hurdle';
 export type ActionKind = 'swing' | 'windup' | 'block' | 'pass' | 'set' | 'toss' | 'serve';
@@ -94,6 +98,20 @@ export interface Action {
   grade: Grade | null;
   /** extra info (tip, power, etc.) */
   tip: boolean;
+  /** which soft shot a tip is: over the block (the default) or rolled (src/game/softShot.ts) */
+  shot?: SoftShot;
+  /** both buttons: a joust, and how the hands go to it (src/game/joust.ts) */
+  joust?: JoustForm;
+  /** ...with no ball in reach of the hands so far: they are up in front of the body (`CONTACT.joust.open`) */
+  open?: boolean;
+  /** a joust: when both players had the ball (-1: it never came to that), and whether this one won it */
+  heldT?: number;
+  won?: boolean;
+  /** a tip (or a joust with one arm) with the hand they do not hit with: the ball is on that side of them */
+  other?: boolean;
+  /** a block that went for a tip to hit it down: when (s), and the hands it does it with (their own left and right) */
+  slamT?: number;
+  slam?: 'two' | 'left' | 'right';
   /** a soft push straight into the block's hands, to play it off them (a tip with a flat arc) */
   push: boolean;
   /** whiffed swing */
@@ -107,6 +125,8 @@ export interface Action {
   note: string;
   /** closest ball distance seen so far by a zone contact (pass/set) */
   minD: number;
+  /** when that was last looked at (s, sim time) */
+  minAt?: number;
   /** swing power 0..1 from how long the wind-up was held */
   charge: number;
   /** an AI serve: how hard it is hit (m/s off the hand), in place of what the grade and the body give */
@@ -114,6 +134,9 @@ export interface Action {
   /** wind-up: the closest approach seen so far for the current ball (time, distance, which touch) */
   idealT: number;
   idealD: number;
+  /** ...and to where the other hand would tip it (`other`; the time is -1 until there is one) */
+  idealOtherT: number;
+  idealOtherD: number;
   idealFor: unknown;
   /** set: caught; the ball loads in the hands (the bar fills) until the push */
   absorbing: boolean;
@@ -130,6 +153,10 @@ export interface Action {
   pressure: number;
   /** a pass: the form it is played with (the AI picks overhand; the contact finds a side, high or diving touch) */
   form: PassForm;
+  /** a pass: the ball says whether it is the platform or the hands, up to the touch (the player's pass button: `ContactSystem.takesHands`) */
+  auto?: boolean;
+  /** a pass: the hands and nothing else (the player's right button): a ball under the chin goes by */
+  handsOnly?: boolean;
   /** a dig: how the digger goes out of it (`PLAYER.digFall`; null: up again, like out of any pass) */
   fall?: DigFall | null;
   /** a dig over the platform: which arms had it */
@@ -161,6 +188,17 @@ export interface AthleteCmd {
   moveZ: number;
   sprint: boolean;
   faceYaw: number | null;
+}
+
+/** a body on its feet, part-way through a wait (`Athlete.standing`) */
+export interface StandingBody {
+  pos: THREE.Vector3;
+  prevPos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rest: Pick<
+    Athlete,
+    'yaw' | 'prevYaw' | 'state' | 'stateT' | 'stillT' | 'down' | 'spun' | 'duck' | 'gaitPhase' | 'sprint' | 'carried' | 'time'
+  >;
 }
 
 let nextId = 1;
@@ -199,6 +237,8 @@ export class Athlete {
   stateT = 0;
   /** in a dive: how long (s) into it the player is back up (`PLAYER.diveTime`, or the slide to a stop and the get-up) */
   diveUpT: number = PLAYER.diveTime;
+  /** in a dive: on one arm, and which (null: on both) */
+  lunge: Lunge | null = null;
   /** the dive's slide met the boards or a post (`keepDiverClear`): it goes no further */
   diveBlocked = false;
   /**
@@ -301,6 +341,8 @@ export class Athlete {
   low = 0;
   /** the ball on its way is this AI player's to pass or dig: only then do the arms go to a hard one before the press (set by the AI; the animator only) */
   sent = false;
+  /** the ball on its way is one for the hands (the AI's choice; for the player, what the pass button would pick now: the animator only, the body waits for it higher) */
+  sentHands = false;
   /** a ball is in play, 0..1 (set by the game; the animator's ready stance: `CHARACTER.loose`, no effect on movement) */
   alert = 0;
   /** how far above the hands' spot the arms go up for the ball now coming (m; an AI setter's tight pass, `CONTACT.setReachUp`; the animator only) */
@@ -386,6 +428,26 @@ export class Athlete {
     this.hand = from.hand;
   }
 
+  /** what standing (or slowing to a stand) changes in this body, to go on from later (`standAs`) */
+  standing(): StandingBody {
+    const { yaw, prevYaw, state, stateT, stillT, down, spun, duck, gaitPhase, sprint, carried, time } = this;
+    const rest = { yaw, prevYaw, state, stateT, stillT, down, spun, duck, gaitPhase, sprint, carried, time };
+    return { pos: this.pos.clone(), prevPos: this.prevPos.clone(), vel: this.vel.clone(), rest };
+  }
+
+  /** go on from there. Everything a jump, a dive or a hurdle left behind stays as it is */
+  standAs(b: StandingBody): void {
+    this.pos.copy(b.pos);
+    this.prevPos.copy(b.prevPos);
+    this.vel.copy(b.vel);
+    Object.assign(this, b.rest);
+  }
+
+  /** in a jump: its plant, or off the floor */
+  get jumping(): boolean {
+    return this.state === 'load' || this.state === 'air';
+  }
+
   /** running on the floor, or sliding along it in a dive: a body that can go under the net */
   get canDuck(): boolean {
     return this.state === 'ground' || this.state === 'land' || this.state === 'dive';
@@ -424,6 +486,7 @@ export class Athlete {
 
   /** 0..1: how far out of the last pass the legs are at `t`: 0 still on it, 1 free to run (`PLAYER.afterPass`) */
   outOfPass(t: number): number {
+    if (this.passT === -Infinity) return 1;
     const { still, by } = PLAYER.afterPass;
     const F = PLAYER.digFall;
     const down = this.passDown;
@@ -476,7 +539,7 @@ export class Athlete {
 
   /** current horizontal speed */
   get speed(): number {
-    return Math.hypot(this.vel.x, this.vel.z);
+    return hypot2(this.vel.x, this.vel.z);
   }
 
   /** can a jump start right now? */
@@ -621,44 +684,20 @@ export class Athlete {
     this.spun = (this.spun + wrapAngle(this.yaw - this.prevYaw)) * Math.exp(-dt / CONTACT.highSet.pressure.spunFor);
     this.prevYaw = this.yaw;
     this.stateT += dt;
-    this.stillT = this.state === 'ground' && this.speed < TIMING.setStillSpeed ? this.stillT + dt : 0;
+    // (read once: nothing changes the velocity before the move below does)
+    const speed = this.speed;
+    this.stillT = this.state === 'ground' && speed < TIMING.setStillSpeed ? this.stillT + dt : 0;
     this.down = this.downIn(dt);
     const st = this.stats;
     const cmd = this.cmd;
 
-    // ---- facing (in the air the body barely rotates: the arm aims, not the hips; a dive keeps its line)
-    if (this.state === 'hurdle') {
-      // over the boards the body goes the way it is going, whatever it was facing
-      const want = yawFromDir(this.hurdleDir.x, this.hurdleDir.z);
-      this.yaw = wrapAngle(angleLerp(this.yaw, want, damp(PLAYER.bodyTurnRate, dt)));
-    } else if (this.state !== 'dive' && cmd.faceYaw !== null && Number.isFinite(cmd.faceYaw)) {
-      let want = cmd.faceYaw;
-      let rate = PLAYER.bodyTurnRate;
-      if (this.state === 'air') {
-        const d = clamp(wrapAngle(want - this.takeoffYaw), -PLAYER.airTurnMax, PLAYER.airTurnMax);
-        want = this.takeoffYaw + d;
-        rate = PLAYER.airTurnRate;
-      }
-      let turn = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)) - this.yaw);
-      // (an AI body pivots no faster than a player does: no spin on a sudden change of facing. A
-      // block's plant is not a pivot: a blocker running along the net squares its hips as it takes
-      // off, the last step of a swing block, at the body's own rate. With the cap on it a late
-      // middle left the floor still turned along the net: all-AI, 15% of blockers more than 0.35 rad
-      // off square at the hit, against 2% without the cap)
-      const plant = this.state === 'load' && this.action?.kind === 'block';
-      if (!this.isUser && this.state !== 'air' && !plant) {
-        // (nor does one still on a pass: the hips open with the first step)
-        const most = PLAYER.bodyTurnMax * dt * this.outOfPass(time);
-        turn = clamp(turn, -most, most);
-      }
-      this.yaw = wrapAngle(this.yaw + turn);
-    }
+    this.turn(dt, time);
 
     // ---- horizontal movement
     if (this.state === 'ground' || this.state === 'land') {
       let mx = cmd.moveX;
       let mz = cmd.moveZ;
-      const mlen = Math.hypot(mx, mz);
+      const mlen = hypot2(mx, mz);
       if (mlen > 1) {
         mx /= mlen;
         mz /= mlen;
@@ -673,7 +712,7 @@ export class Athlete {
       if (this.state === 'land' && !this.through) topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
       topSpeed *= lerp(1, PLAYER.duck.speed, this.duck);
       const free = this.outOfPass(time);
-      if (free < 1) topSpeed = Math.min(topSpeed, Math.max(topSpeed * free, this.speed - PLAYER.afterPass.brake * dt));
+      if (free < 1) topSpeed = Math.min(topSpeed, Math.max(topSpeed * free, speed - PLAYER.afterPass.brake * dt));
       // (out of a lunge the body goes on over the foot it reached with, slower and slower: `PLAYER.digFall.goOn`)
       const on = mlen > 0 && free > 0 ? 0 : Math.max(0, 1 - (time - this.goesT) / PLAYER.digFall.goOn.time);
       this.carried = on > 0 && this.goesOn.lengthSq() > 0;
@@ -681,9 +720,9 @@ export class Athlete {
       const wz = mz * topSpeed + this.goesOn.z * on;
       const dvx = wx - this.vel.x;
       const dvz = wz - this.vel.z;
-      const want = Math.hypot(wx, wz);
-      const accel = want > this.speed + 0.05 ? st.accel : PLAYER.decel;
-      const dl = Math.hypot(dvx, dvz);
+      const want = hypot2(wx, wz);
+      const accel = want > speed + 0.05 ? st.accel : PLAYER.decel;
+      const dl = hypot2(dvx, dvz);
       const maxD = accel * dt;
       if (dl > maxD) {
         this.vel.x += (dvx / dl) * maxD;
@@ -698,24 +737,12 @@ export class Athlete {
         this.runDone();
       }
     } else if (this.state === 'load') {
-      this.loadT += dt;
-      // plant: brake hard down to the carried fraction of approach speed
-      const target = this.loadApproach * this.plantCarry;
-      const sp = this.speed;
-      if (sp > target) {
-        const even = this.plantEven ? (this.loadApproach - target) / PLAYER.loadMax : PLAYER.plantBrake;
-        const ns = Math.max(target, sp - (this.through?.brake ?? even) * dt);
-        const k = sp > 1e-5 ? ns / sp : 0;
-        this.vel.x *= k;
-        this.vel.z *= k;
-      }
-      const ready = this.loadT >= PLAYER.loadMin;
-      if ((this.loadRelease && ready) || this.loadT >= PLAYER.loadMax) this.takeoff();
+      this.plant(dt, speed);
     } else if (this.state === 'dive') {
       // hands-first to the floor and along it: the slide brakes to a stop, then the player gets up
       // (or stops where the body meets the boards or a post: `keepDiverClear`)
-      const sp = this.speed;
-      const ns = this.diveBlocked ? 0 : diveSpeedAfter(sp, this.stateT, dt);
+      const sp = speed;
+      const ns = this.diveBlocked ? 0 : diveSpeedAfter(sp, this.stateT, dt, this.lunge?.to);
       // (a slow one is pushed on the way the body faces: there may be no speed yet to go by)
       const d = sp > 1e-5 ? _f.set(this.vel.x / sp, 0, this.vel.z / sp) : dirFromYaw(this.yaw, _f);
       this.vel.x = d.x * ns;
@@ -735,23 +762,7 @@ export class Athlete {
 
     // ---- vertical
     if (this.state === 'air') {
-      this.airT += dt;
-      this.vel.y -= Athlete.gravityAt(this.vel.y) * dt;
-      this.pos.y += this.vel.y * dt;
-      if (this.pos.y > this.peakY) this.peakY = this.pos.y;
-      if (this.pos.y <= 0 && this.vel.y < 0) {
-        this.landImpact = -this.vel.y;
-        this.pos.y = 0;
-        this.vel.y = 0;
-        this.state = 'land';
-        this.stateT = 0;
-        // absorb some horizontal speed on landing
-        const kept = this.through?.land ?? 0.45;
-        this.vel.x *= kept;
-        this.vel.z *= kept;
-        this.airNudge.set(0, 0, 0);
-        this.onLand?.(this, this.landImpact);
-      }
+      this.fly(dt);
     } else if (this.state === 'hurdle') {
       // over the boards: a running stride, landed on the lead foot and run out of
       this.vel.y -= Athlete.gravityAt(this.vel.y) * dt;
@@ -788,6 +799,89 @@ export class Athlete {
     }
     const sprintTarget = cmd.sprint && sp > 2.5 ? clamp01(sp / st.approachSpeed) : 0;
     this.sprint = lerp(this.sprint, this.state === 'air' || this.state === 'load' ? this.sprint : sprintTarget, damp(5, dt));
+  }
+
+  /** a step's turning (in the air the body barely rotates: the arm aims, not the hips; a dive keeps its line) */
+  turn(dt: number, time: number): void {
+    const cmd = this.cmd;
+    if (this.state === 'hurdle') {
+      // over the boards the body goes the way it is going, whatever it was facing
+      const want = yawFromDir(this.hurdleDir.x, this.hurdleDir.z);
+      this.yaw = wrapAngle(angleLerp(this.yaw, want, damp(PLAYER.bodyTurnRate, dt)));
+    } else if (this.state !== 'dive' && cmd.faceYaw !== null && Number.isFinite(cmd.faceYaw)) {
+      let want = cmd.faceYaw;
+      let rate = PLAYER.bodyTurnRate;
+      if (this.state === 'air') {
+        const d = clamp(wrapAngle(want - this.takeoffYaw), -PLAYER.airTurnMax, PLAYER.airTurnMax);
+        want = this.takeoffYaw + d;
+        rate = PLAYER.airTurnRate;
+      }
+      let turn = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)) - this.yaw);
+      // (an AI body pivots no faster than a player does: no spin on a sudden change of facing. A
+      // block's plant is not a pivot: a blocker running along the net squares its hips as it takes
+      // off, the last step of a swing block, at the body's own rate. With the cap on it a late
+      // middle left the floor still turned along the net: all-AI, 15% of blockers more than 0.35 rad
+      // off square at the hit, against 2% without the cap)
+      const plant = this.state === 'load' && this.action?.kind === 'block';
+      if (!this.isUser && this.state !== 'air' && !plant) {
+        // (nor does one still on a pass: the hips open with the first step)
+        const most = PLAYER.bodyTurnMax * dt * this.outOfPass(time);
+        turn = clamp(turn, -most, most);
+      }
+      this.yaw = wrapAngle(this.yaw + turn);
+    }
+  }
+
+  /** a step of a jump's plant, coming in at `speed` */
+  private plant(dt: number, speed: number): void {
+    this.loadT += dt;
+    // plant: brake hard down to the carried fraction of approach speed
+    const target = this.loadApproach * this.plantCarry;
+    const sp = speed;
+    if (sp > target) {
+      const even = this.plantEven ? (this.loadApproach - target) / PLAYER.loadMax : PLAYER.plantBrake;
+      const ns = Math.max(target, sp - (this.through?.brake ?? even) * dt);
+      const k = sp > 1e-5 ? ns / sp : 0;
+      this.vel.x *= k;
+      this.vel.z *= k;
+    }
+    const ready = this.loadT >= PLAYER.loadMin;
+    if ((this.loadRelease && ready) || this.loadT >= PLAYER.loadMax) this.takeoff();
+  }
+
+  /** a step of a jump's rise and fall */
+  private fly(dt: number): void {
+    this.airT += dt;
+    this.vel.y -= Athlete.gravityAt(this.vel.y) * dt;
+    this.pos.y += this.vel.y * dt;
+    if (this.pos.y > this.peakY) this.peakY = this.pos.y;
+    if (this.pos.y <= 0 && this.vel.y < 0) {
+      this.landImpact = -this.vel.y;
+      this.pos.y = 0;
+      this.vel.y = 0;
+      this.state = 'land';
+      this.stateT = 0;
+      // absorb some horizontal speed on landing
+      const kept = this.through?.land ?? 0.45;
+      this.vel.x *= kept;
+      this.vel.z *= kept;
+      this.airNudge.set(0, 0, 0);
+      this.onLand?.(this, this.landImpact);
+    }
+  }
+
+  /**
+   * One step of a plant or a jump nothing more is asked of: where it takes the body, as `step` does,
+   * and not how the body turns (`turn`), bends or runs on the way. A run-up is planned from many of them.
+   */
+  carryOn(dt: number): void {
+    this.prevPos.copy(this.pos);
+    if (this.state === 'load') this.plant(dt, this.speed);
+    if (this.state === 'air') this.fly(dt);
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    keepToNet(this);
+    this.keepToBoards();
   }
 
   /**
@@ -875,7 +969,16 @@ export class Athlete {
    * where it was, as hands that meet the boards stop the body behind them.
    */
   private keepDiverClear(): void {
-    if (diverClear(this.pos.x, this.pos.z, dirFromYaw(this.yaw, _f), diveFront(this.height, this.stateT), this.height, this.refSide))
+    if (
+      diverClear(
+        this.pos.x,
+        this.pos.z,
+        dirFromYaw(this.yaw, _f),
+        diveFront(this.height, this.stateT, !!this.lunge),
+        this.height,
+        this.refSide,
+      )
+    )
       return;
     this.pos.x = this.prevPos.x;
     this.pos.z = this.prevPos.z;
@@ -929,13 +1032,15 @@ export class Athlete {
    * way (from standing the leg has to push it up to speed first: `PLAYER.divePush`); up again
    * `PLAYER.diveTime` later, or once a long slide has stopped and the get-up (`PLAYER.diveGetUp`)
    * is done. Whether it began: not off the floor, and not into the boards or a post (`diverClear`).
+   * `lunge`: on one arm, the hand flat on the floor under the ball (a pancake: pancake.ts).
    */
-  dive(yaw: number): boolean {
+  dive(yaw: number, lunge: Lunge | null = null): boolean {
     if (this.state !== 'ground' && this.state !== 'land') return false;
     // (nobody throws themselves at the boards or a post: a dive with no room for the body is not begun)
-    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), PLAYER.diveBody.reach * this.height, this.height, this.refSide))
+    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), diveFront(this.height, 0, !!lunge), this.height, this.refSide))
       return false;
     this.state = 'dive';
+    this.lunge = lunge;
     this.diveBlocked = false;
     this.stateT = 0;
     this.yaw = yaw;
@@ -943,7 +1048,7 @@ export class Athlete {
     const along = Math.max(0, this.vel.x * d.x + this.vel.z * d.z);
     this.vel.x = d.x * along;
     this.vel.z = d.z * along;
-    this.diveUpT = Math.max(PLAYER.diveTime, diveStop(along) + PLAYER.diveGetUp);
+    this.diveUpT = Math.max(PLAYER.diveTime, diveStop(along, lunge?.to) + PLAYER.diveGetUp);
     return true;
   }
 
@@ -972,6 +1077,8 @@ export class Athlete {
       charge: 0,
       idealT: -1,
       idealD: 1e9,
+      idealOtherT: -1,
+      idealOtherD: 0,
       idealFor: null,
       absorbing: false,
       arriveT: -1,
@@ -991,11 +1098,11 @@ export class Athlete {
     this.action = null;
   }
 
-  /** world position of the ideal spike contact point for the current body position */
-  idealContact(out: THREE.Vector3, at?: THREE.Vector3): THREE.Vector3 {
+  /** world position of the ideal spike contact point for the current body position (`other`: for a tip with the hand they do not hit with) */
+  idealContact(out: THREE.Vector3, at?: THREE.Vector3, other = !!this.action?.other): THREE.Vector3 {
     const p = at ?? this.pos;
     const f = dirFromYaw(this.yaw, _f);
-    const r = this.hitSide(_r);
+    const r = this.hitSide(_r).multiplyScalar(other ? -1 : 1);
     const H = this.height;
     // ball centre in front of the hitting shoulder, a palm below full reach
     return out.set(p.x + r.x * 0.09 * H + f.x * 0.1 * H, p.y + this.standReach - 0.16, p.z + r.z * 0.09 * H + f.z * 0.1 * H);

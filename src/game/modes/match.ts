@@ -629,8 +629,8 @@ export class Match extends MiniRally {
     if (!this.backRow(me)) return super.restHint(calls);
     const play =
       me.role === 'L'
-        ? `${kbd('E')} pass · ${kbd('RMB')} set · no attack above the net`
-        : `${kbd('E')} pass · ${kbd('LMB')} attack from behind the 3 m line · ${kbd('RMB')} set`;
+        ? `${kbd('E')} pass · ${kbd('RMB')} set/hands · no attack above the net`
+        : `${kbd('E')} pass · ${kbd('LMB')} attack from behind the 3 m line · ${kbd('RMB')} set/hands`;
     return `Back row · ${kbd('WASD')} move · ${play} · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
   }
 

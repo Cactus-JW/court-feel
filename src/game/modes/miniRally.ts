@@ -844,7 +844,9 @@ export class MiniRally extends Mode {
         ? `YOUR BALL · the setter can't get there · ${kbd('E')} bump it high / ${kbd('RMB')} set a pin`
         : `YOUR BALL · nobody can attack it · ${kbd('E')} bump it over`;
     if (this.home.setFor === me && g.ball.lastTouch?.kind === 'set')
-      return `SET TO YOU · ${kbd('Shift')}+${kbd('W')} approach · ${kbd('Space')} · hold/release ${kbd('LMB')}`;
+      return me.state === 'air'
+        ? `hold/release ${kbd('LMB')} hit · tap = tip · twice = roll shot · ${kbd('LMB')}+${kbd('RMB')} = joust`
+        : `SET TO YOU · ${kbd('Shift')}+${kbd('W')} approach · ${kbd('Space')} · hold/release ${kbd('LMB')}`;
     if (me.role === 'S' && this.home.touches === 1) return `Your set · ${this.setterKeysHint()}`;
     if (this.yourBackupSet) {
       const dug = this.g.ball.lastTouch?.athlete === this.home.players.get('S');
@@ -883,7 +885,7 @@ export class MiniRally extends Mode {
   /** the line when nothing more particular is on: at the net the blocker's, anywhere else the keys */
   protected restHint(calls: string): string {
     if (Math.abs(this.g.me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
-    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
+    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set/hands · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
   }
 
   restartRep(): void {
@@ -1185,7 +1187,7 @@ export class MiniRally extends Mode {
       this.reason = 'SERVE IN THE NET';
     else if (o.kind === 'in') {
       if (lt?.kind === 'serve' && o.side !== lt.side) this.reason = 'ACE';
-      else if (lt?.kind === 'block' && o.side !== lt.side) this.reason = 'BLOCKED';
+      else if (lt?.kind === 'block' && o.side !== lt.side) this.reason = lt.joust ? 'JOUST' : 'BLOCKED';
       else if ((lt?.kind === 'spike' || lt?.kind === 'tip') && o.side !== lt.side) this.reason = by?.isUser ? 'YOUR KILL' : 'KILL';
       else this.reason = 'BALL DOWN';
     } else
