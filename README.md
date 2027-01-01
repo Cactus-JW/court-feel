@@ -1491,9 +1491,10 @@ None of it changes how the game plays: the physics, the timing windows and the
 contact rules do not know it is there.
 
 * **Athletes.** One sculpted, skinned body each: a head with painted eyes,
-  brows and a mouth under one of five haircuts, hands whose fingers each bend
-  at two joints and spread (loose when running, laid round the ball on it, closed
-  for a pass), shoes, and a kit that is cloth over the
+  brows and a mouth under one of five haircuts, hands that are one skin with the
+  arm, with three joints to each finger and thumb (loose when running, closed for a
+  pass, and on a set every finger bends until its pad lies on the ball), muscles that
+  stand out under bare skin as they work, shoes, and a kit that is cloth over the
   body (sleeve cuffs, a collar, the hem of the shorts, a number front and back).
 * **The jump.** On the plant both arms go back behind the hips, swing down
   past them and up in front as the legs drive, then the off arm points at the
@@ -1506,6 +1507,16 @@ contact rules do not know it is there.
   floor before the landing.
   On a Perfect, the frame the hit-stop holds shows the ball where it was
   touched, on the hand.
+* **A set.** The whole body sets, not the hands. A setter who is there stands still,
+  looks across the net while the pass is up, and is back on the ball; on the run the
+  last steps are right, left, and nobody steps on the touch. The hands come up open and a
+  ball apart. The ball sinks in, the elbows open and the wrists cock, then legs, trunk,
+  arms and wrists go together. A set to the side (a bic, a ball set off-axis) turns the
+  hips, the shoulders and the feet after it, the near shoulder down; one behind and off
+  the net turns the back to the target. Yours turns all through the load; an AI setter
+  picks on the touch, so until then its body gives nothing away. Off the net the legs go
+  deeper and send it. The joint angles are held to film of college setters
+  (`tests/setFilm.test.ts`).
 * **A pass, and the hit.** Three techniques, by how fast the ball comes, and
   everything in between. An easy ball is waited for nearly standing and met at the
   waist: the legs sink early and are already on their way up at the touch, and the

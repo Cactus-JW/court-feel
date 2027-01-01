@@ -811,13 +811,13 @@ export const CHARACTER = {
      * along the floor has no side to turn to (share of its speed). The amounts are by eye on rendered frames.
      */
     turn: {
-      free: 0.1,
-      share: 0.92,
+      free: 0.06,
+      share: 0.95,
       most: [1.15, 0.85] as const,
       hips: 0.55,
       hipsAfter: 0.75,
       behind: 1.8,
-      load: 0.55,
+      load: 0.72,
       gather: 1.5,
       time: 0.15,
       lag: 0.02,
