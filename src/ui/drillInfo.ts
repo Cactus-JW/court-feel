@@ -43,7 +43,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     short: 'The setter sets you, rep after rep.',
     about:
       'A coach tosses to the setter and the setter sets your lane, front row or back row. A spot on the floor shows where your feet should be at contact.',
-    scored: 'the timing grade, power in km/h, the kill and the target zone',
+    scored: 'each kill, by its timing, its power in km/h and the target zone. An error scores 0.',
     keys: [
       { k: 'Shift + W', a: 'Approach' },
       { k: 'Space', a: 'Plant and jump. Hold to load.' },

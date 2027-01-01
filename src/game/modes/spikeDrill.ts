@@ -751,23 +751,21 @@ export class SpikeDrill extends Mode {
         label = 'TOOLED';
       }
     } else if (ev && ev.grade !== 'Miss') {
-      const gradePts = ev.grade === 'Perfect' ? P.perfect : ev.grade === 'Good' ? P.good : P.other;
-      pts += gradePts;
-      // (3.6: m/s to km/h, not a number to tune)
-      const kmh = ev.speed * 3.6;
-      pts += Math.max(0, Math.round(kmh - P.speedOver));
-      if (o) {
-        label = outcomeLabel(o, 1);
-        if (o.kind === 'in' && o.side === -1) {
-          pts += P.kill;
-          const z = this.zone;
-          const inZone = o.x >= z.x0 - R && o.x <= z.x1 + R && o.z >= z.z0 - R && o.z <= z.z1 + R;
-          if (inZone) {
-            pts += P.onTarget;
-            label = 'KILL · ON TARGET';
-          } else label = 'KILL';
-          good = ev.grade === 'Perfect' || ev.grade === 'Good';
-        }
+      if (o) label = outcomeLabel(o, 1);
+      // only a kill scores: into the net, out or off an antenna is their point, and a rep that ran
+      // out of time with your ball uncalled won nothing (`SPIKE_DRILL.points`)
+      if (o && o.kind === 'in' && o.side === -1) {
+        pts += ev.grade === 'Perfect' ? P.perfect : ev.grade === 'Good' ? P.good : P.other;
+        // (3.6: m/s to km/h, not a number to tune)
+        const kmh = ev.speed * 3.6;
+        pts += Math.max(0, Math.round(kmh - P.speedOver)) + P.kill;
+        const z = this.zone;
+        const inZone = o.x >= z.x0 - R && o.x <= z.x1 + R && o.z >= z.z0 - R && o.z <= z.z1 + R;
+        if (inZone) {
+          pts += P.onTarget;
+          label = 'KILL · ON TARGET';
+        } else label = 'KILL';
+        good = ev.grade === 'Perfect' || ev.grade === 'Good';
       }
     } else if (ev || this.whiffed) {
       // (`ev` here is a set held too long, a lift: a swing that met nothing is `whiffed`)
