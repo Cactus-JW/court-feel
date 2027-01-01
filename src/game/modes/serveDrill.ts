@@ -10,7 +10,7 @@ import { kbd } from '../../core/kbd';
 import type { GuideMark } from './markers';
 import { Mode } from './mode';
 import { ratePass } from './receiveDrill';
-import { runStyle, serveRoom } from '../serveRun';
+import { standsBack } from '../serveRun';
 
 /**
  * - `ready`: behind the end line with the ball, nothing tossed yet
@@ -92,8 +92,7 @@ export class ServeDrill extends Mode {
 
   /** where the drill stands the server for the serve picked */
   private get start(): { x: number; z: number } {
-    const S = this.g.autoRun ? runStyle(this.kind) : null;
-    return { x: SERVE_DRILL.x, z: COURT.halfLength + (S ? serveRoom(this.g.me, S) : SERVE[this.kind].back) };
+    return { x: SERVE_DRILL.x, z: COURT.halfLength + standsBack(this.g.me, this.kind, !this.g.autoRun) };
   }
 
   setup(): void {
@@ -251,6 +250,7 @@ export class ServeDrill extends Mode {
         feet: g.me.rpos,
         pulse: this.pulse,
         urge: false,
+        away: false,
         untilRun: null,
         untilJump: null,
       },

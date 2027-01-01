@@ -112,6 +112,12 @@ export function serveRoom(a: Athlete, S: ServeRunStyle, from = 0): number {
   return S.time * (from + (top - from) * COVERS) + plantDist(top, S) + SERVE.foot + SERVE.run.line + SERVE.run.spare;
 }
 
+/** where a player stands for the serve they picked, m behind the line (the drill's and a match's): `own`, they run in under the toss themselves */
+export function standsBack(a: Athlete, kind: ServeKind, own: boolean): number {
+  const S = own ? null : runStyle(kind);
+  return S ? serveRoom(a, S) : SERVE[kind].back;
+}
+
 /** a server goes on into the court after the hit and slows to a stop (1..0, `t` s after it) */
 export const walksOn = (t: number): number => clamp((SERVE.run.gone - t) / SERVE.run.slows, 0, 1);
 
