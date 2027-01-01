@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { yawFromDir } from '../../core/mathx';
+import { clamp, lerp, yawFromDir } from '../../core/mathx';
 import { COACH_TOSS, CONTACT, FX, RECEIVE_DRILL, type PositionId } from '../../config';
 import { solveApex } from '../../physics/solve';
 import { HitterBrain } from '../../ai/hitter';
@@ -100,6 +100,15 @@ export class ReceiveDrill extends Mode {
       this.attackTarget.set(me.pos.x + this.g.rng.gauss() * A.spreadX, 0, me.pos.z + this.g.rng.gauss() * A.spreadZ);
       return this.attackTarget.clone();
     };
+    this.oppHitterBrain.tipTo = (from) => {
+      const { across, reach, deep, run } = RECEIVE_DRILL.attack.tip;
+      const me = this.g.me.pos;
+      const to = new THREE.Vector3(me.x * across, 0, lerp(deep[0], deep[1], this.g.rng.next()));
+      const near = clamp(to.x, from.x - reach, from.x + reach);
+      // (one you could not run down is left where you are, too far for a tip: they hit it)
+      if (Math.hypot(near - me.x, deep[1] - me.z) < run) to.x = near;
+      return to;
+    };
     this.oppHitterBrain.skill = RECEIVE_DRILL.attack.skill;
     g.setBrain(this.oppHitter, this.oppHitterBrain);
     this.coach = this.spawn('MB', -1, cast.coach.x, cast.coach.z, cast.seed.coach, 'coach');
@@ -181,7 +190,7 @@ export class ReceiveDrill extends Mode {
   }
 
   hint(): string {
-    return `${kbd('WASD')} get behind the ball · ${kbd('E')} pass / dig (press early, hold; twice: dive) · ${kbd('V')} camera · ${kbd('N')} reset`;
+    return `${kbd('WASD')} get behind the ball · ${kbd('E')} pass / dig (press early, hold; twice: dive) · ${kbd('RMB')} hands only · ${kbd('V')} camera · ${kbd('N')} reset`;
   }
 
   private updateScore(): void {

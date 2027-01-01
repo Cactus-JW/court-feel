@@ -211,7 +211,8 @@ function canWait(me: Athlete): boolean {
 /**
  * Forward-simulate an approach with the athlete's own kinematics: stand until
  * tStart, sprint along dir (curving by `bend` over `total` m: see runDir), plant at tPress,
- * hold the load, then fly until tc.
+ * hold the load, then fly until tc. One of a plan's `tries` only has to say where the feet come
+ * down and how high it jumps: from the plant on it steps no more of the body than that.
  */
 export function simulateApproach(
   me: Athlete,
@@ -229,8 +230,9 @@ export function simulateApproach(
   open = 0,
   hurry: number | null = null,
   track?: GhostSample[],
-  waiting?: Waiting,
+  tries?: { waiting: Waiting | null },
 ): Athlete {
+  const waiting = tries?.waiting;
   const key = me.role + me.side;
   let a = _sim.get(key);
   if (!a) {
@@ -243,6 +245,7 @@ export function simulateApproach(
   a.state = me.state === 'air' ? 'air' : me.state === 'load' ? 'ground' : me.state;
   a.stateT = me.stateT;
   a.diveUpT = me.diveUpT;
+  a.lunge = me.lunge;
   a.action = null;
   a.onStep = a.onLand = a.onTakeoff = null;
   a.airNudge.set(0, 0, 0);
@@ -279,7 +282,8 @@ export function simulateApproach(
     }
     track?.push({ t, x: a.pos.x, z: a.pos.z, moveX: a.cmd.moveX, moveZ: a.cmd.moveZ, sprint: a.cmd.sprint });
     t += dt;
-    a.step(dt, t);
+    if (tries && pressed && a.jumping) a.carryOn(dt);
+    else a.step(dt, t);
   }
   // (and where it got to: the end of the run, nothing more asked of it)
   track?.push({ t, x: a.pos.x, z: a.pos.z, moveX: 0, moveZ: 0, sprint: false });
@@ -381,7 +385,8 @@ function planTo(
         inside = curved === true && isInsideRun(dir, me.side, total);
         carry = inside ? AI.insideRun.carry : behind > 0 && dir.z * me.side < 0 ? AI.backRow.carry : PLAYER.plantCarry;
       }
-      const waiting: Waiting | undefined = canWait(me) ? { at: null, next: null } : undefined;
+      const waiting: Waiting | null = canWait(me) ? { at: null, next: null } : null;
+      const tries = { waiting };
       // (a run at one pace that starts between two steps starts on the later one: the steps already tried, and whether they got there)
       const tried = new Map<number, boolean>();
       const gets = (t: number, h: number | null): boolean => {
@@ -389,7 +394,7 @@ function planTo(
         const known = step === null ? undefined : tried.get(step);
         if (known !== undefined) return known;
         if (waiting) waiting.next = null;
-        const s = simulateApproach(me, now, t, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open, h, undefined, waiting);
+        const s = simulateApproach(me, now, t, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open, h, undefined, tries);
         const there = (s.pos.x - me.pos.x) * dir.x + (s.pos.z - me.pos.z) * dir.z > total;
         // (one that got there started too soon: every later try waits at least as long)
         if (there && waiting?.next) waiting.at = waiting.next;
@@ -402,7 +407,7 @@ function planTo(
         // (no time to build up: off now, and as hard as it takes)
         hurry = halve(hurry!, 1, (h) => !gets(now, h))[1];
       } else lo = halve(now, tPress, (t) => gets(t, hurry))[0];
-      r = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open, hurry, undefined, waiting);
+      r = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open, hurry, undefined, tries);
       const mx = r.pos.x - feet.x;
       const mz = r.pos.z - feet.z;
       if ((!bend && curved !== 'bend') || Math.hypot(mx, mz) < 0.04) break;
@@ -433,7 +438,26 @@ function planTo(
     // with the feet that much further back
     let short = 0;
     if (behind > 0) {
-      const tk = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tPress + hold, bend, total, carry, open, hurry);
+      const tk = simulateApproach(
+        me,
+        now,
+        lo,
+        tPress,
+        hold,
+        dir,
+        runYaw,
+        airYaw,
+        tPress + hold,
+        bend,
+        total,
+        carry,
+        open,
+        hurry,
+        undefined,
+        {
+          waiting: null,
+        },
+      );
       short = behind - tk.pos.z * me.side;
     }
     if (short > 0.01) back += short + 0.02;
@@ -553,6 +577,7 @@ export function predictJump(me: Athlete, now: number, releaseAt = now, minT = 0)
   a.state = me.state;
   a.stateT = me.stateT;
   a.diveUpT = me.diveUpT;
+  a.lunge = me.lunge;
   a.loadT = me.loadT;
   a.loadApproach = me.loadApproach;
   a.loadRelease = me.loadRelease;
@@ -581,7 +606,8 @@ export function predictJump(me: Athlete, now: number, releaseAt = now, minT = 0)
     }
     if (a.state !== 'air' && a.state !== 'load') return null;
     t += dt;
-    a.step(dt, t);
+    a.turn(dt, t);
+    a.carryOn(dt);
   }
   return null;
 }

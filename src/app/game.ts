@@ -561,7 +561,7 @@ export class Game implements AiHost {
 
   /** the camera went into your eyes, or out of them: your two bodies change places, each in the middle of what it was doing */
   private swapBodies(mine: AthleteView): void {
-    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, this.picture);
+    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, this.picture, mine.rig);
     if (!this.offScreen) this.hearSteps(next);
     next.rig.mesh.layers.enable(REFLECT_LAYER);
     next.hit.technique = mine.hit.technique;
@@ -905,9 +905,12 @@ export class Game implements AiHost {
       // the lesson's together rep: the coach aims it too (deep, down the hitter's line). Aiming comes later.
       if (this.tutorial.ownsButtons())
         return out.set(a.pos.x, 0, -a.side * (this.tutorial.serving ? TUTORIAL.serveAimDepth : TUTORIAL.aimDepth));
-      const from = a.action && a.action.kind === 'swing' ? a.action.contactPoint : a.pos;
+      const swing = a.action?.kind === 'swing' ? a.action : null;
+      const from = swing ? swing.contactPoint : a.pos;
+      // (a serve tapped is still a serve)
+      const soft = swing?.tip && this.contact.serving !== a ? swing.shot : undefined;
       const look = this.sim.seatOf(a)?.intent ?? this.user.intent;
-      return aimTargetFromLook(from.x, from.z, look.yaw, look.pitch, look.firstPerson, a.side, out);
+      return aimTargetFromLook(from.x, from.z, look.yaw, look.pitch, look.firstPerson, a.side, out, soft);
     }
     return out.copy(a.aiAim);
   }
@@ -930,7 +933,7 @@ export class Game implements AiHost {
         let sub =
           ev.grade === 'Miss' || set
             ? ev.note
-            : `${kmh.toFixed(0)} km/h${pw}${ev.note ? ' · ' + ev.note : ''}${ev.where ? ' · ' + ev.where : ''}${ev.tip ? ' · tip' : ''}`;
+            : `${kmh.toFixed(0)} km/h${pw}${ev.note ? ' · ' + ev.note : ''}${ev.where ? ' · ' + ev.where : ''}${ev.shot === 'roll' ? ' · roll shot' : ev.tip ? ' · tip' : ''}`;
         if (this.tutorial.active) sub = this.tutorial.gradeSub(ev.grade, sub);
         this.hud.showGrade(ev.grade, sub, set && ev.perfect, ev.kind === 'pass' || ev.kind === 'dig');
       }
