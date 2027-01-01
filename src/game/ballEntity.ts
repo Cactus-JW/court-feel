@@ -27,6 +27,8 @@ export interface Touch {
   green?: boolean;
   /** a block the ball came back off to the hitter's side and stayed up, for their cover (recycled: slower off the hands than `BLOCK.stuffSpeed`) */
   recycle?: boolean;
+  /** it came out of a joust (src/game/joust.ts) */
+  joust?: boolean;
 }
 
 /**
@@ -300,7 +302,7 @@ export class BallEntity {
   private came: V3 = { x: 0, y: 0, z: 0 };
 
   /** the fingers have it, `up` body heights off the floor (or a hand flat on it, for less long: `BALL.onHand`): the next `hit` sends it on */
-  cradle(up: number, time: number = BALL.inHands.time): void {
+  cradle(up: number, time: number = inHandsFor(up)): void {
     this.short = stopsShort(up);
     this.lag = time;
     Object.assign(this.came, this.state.v);
@@ -340,7 +342,10 @@ export class BallEntity {
 const cradled = (t: number, over: number) => (t < over ? t * (1 - t / over) ** 2 : 0);
 
 /** how far (m) short of where it is turned round fingers are drawn stopping a ball met `up` body heights off the floor: over the head there is no face behind it */
-export const stopsShort = (up: number) => BALL.inHands.short * (1 - smoothstep(BALL.inHands.heights[0], BALL.inHands.heights[1], up));
+export const stopsShort = (up: number) => BALL.inHands.short * (1 - overHead(up));
+/** ...and for how long (s) it is drawn behind */
+const inHandsFor = (up: number) => lerp(BALL.inHands.time[0], BALL.inHands.time[1], overHead(up));
+const overHead = (up: number) => smoothstep(BALL.inHands.heights[0], BALL.inHands.heights[1], up);
 
 /**
  * Where the ball is drawn: between its last two simulated positions, or, on a frame a hit-stop

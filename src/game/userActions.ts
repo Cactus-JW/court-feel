@@ -65,7 +65,7 @@ export class UserActions {
     u.handlers.block = () => (this.g.tutorial.quiet() ? true : this.rightButton());
     u.releaseHandlers.block = () => {
       const act = this.g.me.action;
-      if (act && (act.kind === 'block' || act.kind === 'set' || act.handsOnly) && act.held) {
+      if (act && !act.slam && (act.kind === 'block' || act.kind === 'set' || act.handsOnly) && act.held) {
         act.held = false;
         // the set's push is timed to the frame you saw (the bar fills in slow-mo)
         act.releaseT = act.kind === 'set' ? this.g.inputTime() : this.g.simTime;
@@ -90,6 +90,17 @@ export class UserActions {
     const me = g.me;
     if (me.state === 'dive') return false;
     const act = me.action;
+    // hands that have gone down after a tip are out of it until they land
+    if (act?.slam) return true;
+    // the right button is down too: a joust, or a tip to hit down
+    if (g.user.isHeld('block') && act && (act.kind === 'block' || (act.kind === 'set' && !act.absorbing)) && me.state === 'air') {
+      if (g.contact.canJoust(me)) g.contact.startJoust(me);
+      // (a tip is hit down; with none there the hands go down all the same, and that was the block)
+      else g.contact.startSlam(me);
+      return true;
+    }
+    // tapped twice: the tip is a roll shot
+    if (g.contact.tapAgain(me)) return true;
     // already mid-swing: buffer the press
     if (act && act.kind === 'swing' && !act.resolved) return false;
     if (act && act.kind === 'swing' && g.simTime - act.contactT < 0.25) return false;
@@ -103,6 +114,14 @@ export class UserActions {
     const g = this.g;
     const me = g.me;
     if (me.state === 'dive') return false;
+    // the left button is down too, or has just been tapped: a joust
+    const arm = me.action;
+    // (hands that have gone down after a tip do not come up again in the same jump)
+    if (arm?.slam) return true;
+    if (arm && (arm.kind === 'windup' || (arm.kind === 'swing' && arm.tip && !arm.resolved && !arm.joust)) && g.contact.canJoust(me)) {
+      g.contact.startJoust(me);
+      return true;
+    }
     if (me.action && me.action.kind === 'swing' && !me.action.resolved) return false;
     if (me.action && me.action.kind === 'windup') return false;
     if (g.contact.wantsSet(me)) {
@@ -128,8 +147,9 @@ export class UserActions {
   shapeBlock(): void {
     const me = this.g.me;
     if (me.action?.kind !== 'block') return;
+    // (a block that has gone for a tip has no shape any more, but the keys are still its own)
     const shape = this.shapeKey();
-    if (shape) me.blockShape = me.blockShape === shape ? null : shape;
+    if (shape && !me.action.slam) me.blockShape = me.blockShape === shape ? null : shape;
   }
 
   /** the shape whose key went down, if one did (all of them are taken) */
@@ -185,15 +205,20 @@ export class UserActions {
     }
     const low = g.contact.diveBall(me);
     const floor = g.contact.diveBall(me, true);
-    const help = low ? low.assist : 0;
+    const help = (low ?? floor)?.assist ?? 0;
     const turn = ASSIST.dive.turn * help;
     const wait = ASSIST.dive.wait * help - (g.simTime - d.at);
-    let plan = low ? planDive(me.pos, me.vel, d.yaw, low, turn, wait) : { yaw: d.yaw, wait: 0, miss: 0, short: false };
+    // (one under a diver's hands already is met where it lands)
+    const to = low ?? floor;
+    let plan = to ? planDive(me.pos, me.vel, d.yaw, to, turn, wait) : { yaw: d.yaw, wait: 0, miss: 0, short: false };
     let lunge: Lunge | null = null;
-    if (floor && plan.short && plan.miss > g.contact.pancakeFrom(me)) {
-      // past both arms: on one, if the hand gets under the ball, or the arms are well short of it (it may still be scraped up) and that gets nearer
+    // both arms do not get to it: on one, whether the hand does or not. (Turned down: both arms at a ball out of all reach. A hand
+    // flat on the floor is what a player tries then: MatusGib, 2026-12-27)
+    const lost = !!to && !g.contact.bothArmsReach(me, plan.yaw, plan.wait);
+    if (floor && (lost || (plan.short && plan.miss > g.contact.pancakeFrom(me)))) {
+      // (nearer in, where they still scrape it up: only if the hand gets under the ball)
       const flat = planPancake(me, d.yaw, floor, turn, wait, help);
-      if (flat.miss <= CONTACT.pancake.under / 2 || (plan.miss > g.contact.diveArms(me) + CONTACT.pancake.past && flat.miss < plan.miss)) {
+      if (lost || flat.miss <= CONTACT.pancake.under / 2) {
         plan = { ...flat, short: true };
         lunge = lungeAt(flat, floor);
       }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, PLAYER, SERVE_FORM, SIM, TIMING } from '../config';
 import { angleLerp, approach, clamp, clamp01, damp, easeOutCubic, lerp, smooth01, smoothstep, wrapAngle } from '../core/mathx';
-import type { Athlete } from '../game/athlete';
+import type { Action, Athlete } from '../game/athlete';
 import { stopsShort } from '../game/ballEntity';
 import { blockFacing, sideLean } from '../game/blockHands';
 import { blockForm } from './blockForm';
@@ -38,6 +38,7 @@ import { HitMotion } from './hitMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, softReach, twoBoneIK } from './ik';
+import { poseFrom } from './joint';
 import { armUnderBall, knock, PassMotion, platformReach } from './passMotion';
 import { buildRig, type BodyLook, type BoneName, type Kit, type Rig } from './rig';
 import {
@@ -410,6 +411,11 @@ export class AthleteView {
   private netSit = 0;
   /** next arm update copies targets directly (camera toggle) */
   private snapArms = false;
+  /** how far each hand is on its way to a tip the block hits down */
+  private readonly slamW = [0, 0];
+  /** 0..1: a joust's hands are up in front of the body, with no ball there (`Action.open`), and not on their way to one */
+  private joustOpen = 0;
+  private joustFor: Action | null = null;
   onFootstep: ((a: Athlete, speed: number) => void) | null = null;
   /** height of the net's top edge (the game keeps it current): hands stay off the net below it */
   netTop: number = COURT.netHeightMen;
@@ -443,12 +449,13 @@ export class AthleteView {
     public athlete: Athlete,
     readonly kit: Kit,
     look?: BodyLook,
+    twin?: Rig,
   ) {
     this.H = athlete.height;
     this.serve = new ServeMotion(athlete, this.H);
     this.hit = new HitMotion(athlete, this.H);
     this.mo = this.serve;
-    this.rig = buildRig(this.H, kit, look);
+    this.rig = buildRig(this.H, kit, look, twin);
     this.root = this.rig.root;
     this.steps = new BlockSteps(athlete, this.H);
     const mkArm = (): ArmState => ({
@@ -543,6 +550,8 @@ export class AthleteView {
     }
   }
 
+  /** which way each foot was turned in the last frame (all 0: not drawn yet), for one that hangs off a leg in a dive */
+  private readonly soleWas = [new THREE.Quaternion(0, 0, 0, 0), new THREE.Quaternion(0, 0, 0, 0)] as const;
   /** which way each hand pointed and faced last frame, on the body it belongs to */
   private readonly handWas = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
   /** a hand still turning after its touch: held to how fast one does until it has caught up */
@@ -559,8 +568,10 @@ export class AthleteView {
     now.premultiply(_hq2.setFromAxisAngle(_up, -this.yaw));
     const most = CHARACTER.limbs.turn * dt;
     const far = this.handWas[i].angleTo(now) > most;
-    const { state, lunge } = this.athlete;
-    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (state === 'dive' && !!lunge) || (this.handTurns[i] && far);
+    const { state, lunge, shapeTravel } = this.athlete;
+    // (folded hands too: the block is over in one step as the feet come down, and the palms went over with it)
+    const folded = shapeTravel.hide.at > 0;
+    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (state === 'dive' && !!lunge) || folded || (this.handTurns[i] && far);
     if (this.handTurns[i] && far) {
       now.copy(_hq1.copy(this.handWas[i]).rotateTowards(now, most));
       _hq1.setFromAxisAngle(_up, this.yaw).multiply(now);
@@ -608,7 +619,7 @@ export class AthleteView {
     const l = was.angleTo(clav.quaternion);
     if (l > most * dt) {
       clav.quaternion.copy(_cq1.copy(was).slerp(clav.quaternion, (most * dt) / l));
-      clav.updateMatrixWorld(true);
+      poseFrom(clav);
     }
     was.copy(clav.quaternion);
   }
@@ -736,7 +747,7 @@ export class AthleteView {
       // frozen (hit-stop / pause): keep the last pose, but camera toggles still apply
       if (this.rig.bones.head.scale.x !== (this.hideHead ? 0.001 : 1)) {
         this.rig.bones.head.scale.setScalar(this.hideHead ? 0.001 : 1);
-        this.root.updateMatrixWorld(true);
+        poseFrom(this.root);
       }
       if (this.fpApplied === this.hideHead) return;
       // re-pose once so the FP view-model offsets take effect immediately
@@ -984,7 +995,7 @@ export class AthleteView {
         chestX = lerp(lerp(-0.06, -0.12 - 0.14 * jk, e), -0.04, recover);
         hipsY = hs * lerp(0.08, 0.16, e) * (1 - 0.7 * recover);
         chestZ = hs * CHARACTER.reachTilt * (1 - smooth01(swingF * 2));
-        bodyRate = swingF < 1 ? 60 : 16;
+        bodyRate = swingF < 1 && !swing.tip ? 60 : 16;
       }
     }
     // wind-up: chest turns away and the back arches as the charge builds
@@ -1128,6 +1139,11 @@ export class AthleteView {
       hipsZ = lerp(hipsZ, -CHARACTER.blockPose.hips * tilt, p);
       chestZ = lerp(chestZ, -(1 - CHARACTER.blockPose.hips) * tilt, p);
       if (st !== 'air' && st !== 'load') drop = lerp(drop, 0.05 * H, p);
+      if (blockAct.slam) {
+        const S = CHARACTER.slam;
+        const since = tr - blockAct.slamT!;
+        spineX -= S.crunch * smooth01(since / S.fold[0]) * (1 - smooth01((since - S.fold[1]) / S.fold[1]));
+      }
       bodyRate = 25;
     }
     this.stepToBlock(dt, tr);
@@ -1235,7 +1251,7 @@ export class AthleteView {
       B[n].quaternion.identity();
     }
     B.head.scale.setScalar(this.hideHead ? 0.001 : 1);
-    this.root.updateMatrixWorld(true);
+    poseFrom(this.root);
 
     // ================================================== legs
     this.updateLegs(dt, tr, speed, vLocal);
@@ -1756,7 +1772,7 @@ export class AthleteView {
         const f = this.feet[i];
         thigh.quaternion.identity();
         shin.quaternion.identity();
-        thigh.updateMatrixWorld(true);
+        poseFrom(thigh);
         // knee points forward and slightly out (over the toes, when they are turned out)
         this.bodyToWorld(s * (this.pm.stance ? Math.tan(0.12 + f.out) : 0.25 + Math.tan(f.out)), 0.05, 1, _pole);
         if (this.pm.fallW > 0) {
@@ -1805,7 +1821,7 @@ export class AthleteView {
         parentInv(foot, _pq);
         foot.quaternion.copy(_pq.multiply(_q));
         if (this.loose[i] > 0) foot.quaternion.slerp(_q.setFromEuler(_e.set(-DIVE.toes, 0, 0)), this.loose[i]);
-        foot.updateMatrixWorld(true);
+        poseFrom(foot);
         if (this.pm.stance) {
           // the shin leans no further over a flat foot than an ankle bends: the heel comes up, from the next frame on
           const A = CHARACTER.pass.ankle;
@@ -1816,7 +1832,14 @@ export class AthleteView {
           const sat = this.pm.down ? this.pm.fallW * toFloor(this.pm.down.amount) : 0;
           f.bent = clamp(f.bent + over * damp(A.rate, dt), 0, lerp(A.most, A.sat, sat));
         } else f.bent = 0;
-        if (st === 'dive') this.toesUp(foot);
+        if (st === 'dive') {
+          this.toesUp(foot);
+          // (it turns no faster than a hand does: from a block's landing into a dive the knee it hangs from went over in one frame, and the foot with it)
+          const was = this.soleWas[i];
+          const now = foot.getWorldQuaternion(_cq2);
+          const most = CHARACTER.limbs.turn * dt;
+          if (was.lengthSq() > 0 && was.angleTo(now) > most) setWorldQuat(foot, _cq1.copy(was).rotateTowards(now, most));
+        }
         worst = Math.min(worst, shin.getWorldPosition(_t3).z * side);
       }
       return worst;
@@ -1842,6 +1865,8 @@ export class AthleteView {
         solve();
       }
     }
+    B.footL.getWorldQuaternion(this.soleWas[0]);
+    B.footR.getWorldQuaternion(this.soleWas[1]);
   }
 
   /** at the net, on the floor or over it: the feet and the knees stay on their own side */
@@ -1896,11 +1921,7 @@ export class AthleteView {
     const jump = theirs || ((st === 'load' || st === 'air') && a.action?.kind === 'block');
     // (your own eyes ride on the body: seen from inside it moves as it did)
     const on = !this.hideHead && (jump || (!!plan && (st === 'ground' || st === 'land')));
-    if (!S.feetOn)
-      S.take(
-        this.feet.map((f) => ({ x: f.cur.x, y: f.cur.y, z: f.cur.z, pitch: f.pitch, yaw: f.yaw })),
-        tr,
-      );
+    if (!S.feetOn) S.take(this.feet, tr);
     S.update(dt, tr, plan?.x ?? a.rpos.x, plan?.t ?? Infinity, on, this.yaw + this.body.hipsY);
   }
 
@@ -2054,7 +2075,7 @@ export class AthleteView {
     const sd = this.athlete.side * dist;
     hips.position.x += -Math.sin(y) * sd;
     hips.position.z += Math.cos(y) * sd;
-    this.root.updateMatrixWorld(true);
+    poseFrom(this.root);
   }
 
   // ------------------------------------------------------------ arms
@@ -2083,6 +2104,7 @@ export class AthleteView {
     const tSinceLand = tr - this.landT;
     // the set's window, once for both arms (before either shoulder shrugs)
     if (this.sm.on) this.setWindow(this.setWin);
+    this.joustAims(act, dt);
 
     // a forearm pass on the feet: the platform, once for both arms (passMotion.ts)
     const pm = this.pm;
@@ -2133,6 +2155,8 @@ export class AthleteView {
       const s = clasping ? (j === 0 ? a.hand : -a.hand) : j === 0 ? -1 : 1;
       const i = s < 0 ? 0 : 1;
       const hitting = s === a.hand;
+      // the hand that has the ball in a swing: the other one tips a ball on its side (`Action.other`)
+      const plays = swing?.other ? !hitting : hitting;
       const arm = this.arms[i];
       const w = _w.set(0, 0, 0);
       const pole = _p.set(0, 0, 0);
@@ -2281,17 +2305,32 @@ export class AthleteView {
       if (swing && (swingS >= 0 || (swingF >= 0 && swingF < 1) || afterFollow)) {
         rate = afterFollow ? 14 : 80;
         const ch = swing.tip ? 0 : swing.charge;
-        if (hitting) {
+        if (swing.joust && (plays || swing.joust === 'two')) {
+          // (up behind the ball, not swung: `joustHand` puts it there)
+          rate = 25;
+          this.key('over', _a, _b);
+          w.lerp(_a, 1 - recover);
+          pole.lerp(_b, 1 - recover);
+        } else if (plays) {
           // the palm meets the ball behind it and a little over the top, on the line the ball leaves along
           const shoulder = this.shoulderWorld(s, _f1);
-          const contactW = this.palmOnBall(swing.contactPoint, swing.aim, shoulder, _d);
+          const contactW = this.palmOnBall(
+            swing.contactPoint,
+            swing.aim,
+            shoulder,
+            _d,
+            swing.tip ? -CHARACTER.softHand.under : undefined,
+            swing.shot,
+          );
           const contactLocal = this.worldToBody(_f2.subVectors(contactW, shoulder), _f2);
           contactLocal.x *= s;
           if (swingS >= 0) {
             this.cockAt(swing.charge, _a, _b);
             this.key('over', _e1, _e2);
             if (swing.tip) {
-              const e = smooth01(swingS);
+              // (up early, it waits there; the wrist is still, laid back a little)
+              const e = smooth01((tr - swing.t0) / Math.min(swing.contactT - swing.t0, CHARACTER.softHand.up));
+              flex = -CHARACTER.softHand.laid * e;
               bezier(_a, _e1, contactLocal, e, w);
               pole.copy(_b).lerp(_e2, e);
             } else {
@@ -2319,8 +2358,15 @@ export class AthleteView {
             // follow-through: fastest off the ball and slowing all the way down, across the body;
             // a full-power swing finishes deeper, by the opposite hip
             this.key('followMid', _e1, _e2);
-            if (swing.tip) this.key('airNeutral', _a, _b);
-            else {
+            if (swing.tip) {
+              // a tip's hand stays up there, a roll's goes on over the top of the ball
+              this.key('airNeutral', _a, _b);
+              const S = CHARACTER.softHand;
+              const stays = 1 - smooth01((tr - swing.contactT - S.stays) / S.falls);
+              _a.lerp(_e1.copy(contactLocal).addScaledVector(_c1.set(0, S.after[0], S.after[1]), H), stays);
+              const over = swing.shot === 'roll' ? S.roll : S.tip;
+              flex = over * easeOutCubic((tr - swing.contactT) / S.wrist) * stays;
+            } else {
               this.key('follow', _a, _b);
               this.key('followDeep', _h1, _h2);
               _a.lerp(_h1, ch);
@@ -2406,6 +2452,11 @@ export class AthleteView {
             ikWorld.addScaledVector(_b.sub(a.pos).add(a.rpos).sub(this.shoulderWorld(s, _f3)), -p * hide);
             pole.lerp(_a, p * smooth01(hide / BLOCK.shape.hide.back));
             mixShape(shape, SH.relaxed, p * hide);
+            // (and the arms are down there when the block is over, not on their way from over the head)
+            _b.subVectors(ikWorld, this.shoulderWorld(s, _f3));
+            this.worldToBody(_b, _b);
+            _b.x *= s;
+            w.lerp(_b, p * hide);
           }
         } else mixShape(shape, SH.firm, p);
       }
@@ -2544,7 +2595,7 @@ export class AthleteView {
       if (serving > 0) {
         const V = CHARACTER.serve;
         const d = this.rig.dims;
-        const swung = hitting ? sv.swinging : null;
+        const swung = plays ? sv.swinging : null;
         B.chest.getWorldQuaternion(_q);
         const wristed = sv.arm(s, _su, _sf, _se, _sp);
         for (const v of [_su, _sf, _se, _sp]) v.applyQuaternion(_q);
@@ -2559,9 +2610,9 @@ export class AthleteView {
         ikWorld = null;
         handBlend = 0;
         const held = sv.hands[i];
-        mixShape(shape, SH.serve, sv.wide * serving * (hitting ? 1 : V.offHand));
-        const on = hitting ? sv.onBall : 0;
-        const firm = hitting ? sv.firm : 0;
+        mixShape(shape, SH.serve, sv.wide * serving * (plays ? 1 : V.offHand));
+        const on = plays ? sv.onBall : 0;
+        const firm = plays ? sv.firm : 0;
         if (swung && (on > 0 || firm > 0)) {
           // the palm on the ball where it is hit: the whole swing is turned onto it (and let go again after), so
           // the arm keeps its own path; a hand drawn straight to the ball folds the elbow on its way
@@ -2574,10 +2625,11 @@ export class AthleteView {
             // (from where the shoulder will be by then, the way the trunk is going: aimed from where it is now, the
             // arm rushes ahead to the ball, waits for the body there, and has no speed left at the hit)
             const was = this.serveWas;
-            const go = was.t < tr ? Math.max(0, swung.contactT - tr) / (tr - was.t) : 0;
+            // (a soft hit's hand does wait there)
+            const go = was.t < tr && !swung.tip ? Math.max(0, swung.contactT - tr) / (tr - was.t) : 0;
             const from = _f3.subVectors(shoulder, was.shoulder).multiplyScalar(go).add(shoulder);
             turnOn(was.chest, _q, go, _cq1).invert();
-            const wrist = this.palmOnBall(swung.contactPoint, swung.aim, from, _d, sv.overTop).sub(from);
+            const wrist = this.palmOnBall(swung.contactPoint, swung.aim, from, _d, sv.overTop, swung.shot).sub(from);
             sv.arm(s, _h1, _h2, _e1, _e2, true);
             _h1.multiplyScalar(d.upperArm).addScaledVector(_h2, d.foreArm);
             wrist.applyQuaternion(_cq1);
@@ -2617,12 +2669,33 @@ export class AthleteView {
           _handPalm.negate();
           mixShape(shape, SH.onBall, ikBlend);
         }
-        if (hitting) {
+        if (plays) {
           const was = this.serveWas;
           this.shoulderWorld(s, was.shoulder);
           was.chest.copy(_q);
           was.t = tr;
         }
+      }
+
+      // a joust: the hands on the ball, for as long as it is held, and after it with the push
+      const joust = act && (act.joust || (act.kind === 'block' && act.won !== undefined)) ? this.joustHand(act, s, tr, _g2) : 0;
+      if (joust > 0) {
+        ikBlend = ikWorld ? lerp(ikBlend, 1, joust) : joust;
+        ikWorld = ikWorld ? _g2.lerp(ikWorld, 1 - joust) : _g2;
+        handBlend = act!.kind === 'block' ? handBlend : joust;
+        pole.lerp(_a.fromArray(CHARACTER.joust.elbow), joust);
+        flex *= 1 - joust;
+        rate = lerp(rate, 80, joust);
+        mixShape(shape, SH.block, joust);
+      }
+
+      // a tip hit down by the block: the hands over the ball and down with it
+      const slam = this.slamHand(act, s, tr, dt, _g2);
+      if (slam > 0) {
+        ikBlend = ikWorld ? lerp(ikBlend, 1, slam) : slam;
+        ikWorld = ikWorld ? _g2.lerp(ikWorld, 1 - slam) : _g2;
+        rate = lerp(rate, 80, slam);
+        mixShape(shape, SH.block, slam);
       }
 
       // a dive: the hand on the floor beside the body, where it landed
@@ -2702,7 +2775,12 @@ export class AthleteView {
       // (a run-up's arm is not swinging at the ball yet: without the limit it caught up in one frame what it was behind as the run-up's pose was all the way in)
       const runs = this.hit.w > 0 && !this.hit.swinging && a.state === 'ground';
       const whips =
-        (hitting && rate >= 80 && !runs) || this.snapArms || this.hideHead || (this.sm.on && !!act?.resolved && !this.setFree[i]);
+        (plays && rate >= 80 && !runs && !this.hit.lets && !act?.joust) ||
+        (joust >= 1 && !act?.resolved && this.joustOpen === 0) ||
+        slam >= 1 ||
+        this.snapArms ||
+        this.hideHead ||
+        (this.sm.on && !!act?.resolved && !this.setFree[i]);
       this.clearNet(target, CHARACTER.netClear.wrist);
       if (whips) this.worldToBody(this.handAt[i].subVectors(target, a.rpos), this.handAt[i]);
       else this.handGoes(s, this.handAt[i], shoulder, target, 1 - onFloor, dt);
@@ -2718,7 +2796,7 @@ export class AthleteView {
       }
       // a block's hands are play (docs/adr/0013): when the simulation's are further than the drawn arm
       // reaches, the shoulder goes to meet them, as a blocker's lifts and pushes forward to press
-      if (((act && act.kind === 'block') || lunge || (serving > 0 && hitting && sv.onBall > 0)) && handBlend > 0)
+      if (((act && act.kind === 'block') || joust > 0 || lunge || (serving > 0 && plays && sv.onBall > 0)) && handBlend > 0)
         this.reachShoulder(clav, s, target, handBlend);
       this.shoulderGoes(clav, this.clavAt[i], whips ? Infinity : CHARACTER.limbs.shoulder, dt);
       this.bodyToWorld(arm.pole.x * s, arm.pole.y, arm.pole.z, _pole);
@@ -2815,6 +2893,7 @@ export class AthleteView {
         _handPalm.lerp(_c1.set(0, -1, 0), handBlend > 0 ? onFloor : 1).normalize();
         handBlend = Math.max(handBlend, onFloor);
       }
+      const arm0 = _armLine.copy(fore);
       if (handBlend > 0) {
         // on the ball: the hand takes the exact facing the contact asks for
         if (this.sm.on || this.waitUp > 0.001) {
@@ -2827,6 +2906,15 @@ export class AthleteView {
         } else {
           fore.lerp(_handFore, handBlend).normalize();
           _f2.lerp(_handPalm, handBlend).normalize();
+        }
+      }
+      // (a block that folds: its elbow comes down later than its hand, and a wrist only bends so far back)
+      if (act?.kind === 'block' && a.shapeTravel.hide.at > 0) {
+        const past = fore.angleTo(arm0) - CHARACTER.blockPose.bend;
+        if (past > 0) {
+          _cq1.setFromAxisAngle(_c1.crossVectors(fore, arm0).normalize(), past);
+          fore.applyQuaternion(_cq1);
+          _f2.applyQuaternion(_cq1);
         }
       }
       this.turnsHand(i, s, fore, _f2, dt);
@@ -2881,7 +2969,7 @@ export class AthleteView {
     const turn = wrapAngle(2 * Math.atan2(q.y, q.w)) * CHARACTER.pass.forearm * w;
     lower.quaternion.multiply(_cq1.setFromAxisAngle(_up, turn));
     q.premultiply(_cq1.invert());
-    lower.updateMatrixWorld(true);
+    poseFrom(lower);
   }
 
   /** `x` metres to the right across the platform: level across the body, or along a forearm pass's own slant */
@@ -2960,7 +3048,7 @@ export class AthleteView {
     for (const s of [-1, 1]) {
       const clav = s < 0 ? B.clavL : B.clavR;
       this.roundShoulder(clav, s, 0);
-      clav.updateMatrixWorld(true);
+      poseFrom(clav);
     }
     const l = this.shoulderWorld(-1, _c1);
     const r = this.shoulderWorld(1, _c2);
@@ -3114,7 +3202,7 @@ export class AthleteView {
         // (from the shape's pose to the placed one: slerpQuaternions would overwrite its target first)
         _cq1.copy(bone.quaternion);
         bone.quaternion.copy(_cq2).slerp(_cq1, w);
-        bone.updateMatrixWorld(true);
+        poseFrom(bone);
       }
     };
     this.rig.bones[`hand${s < 0 ? 'L' : 'R'}` as BoneName].getWorldQuaternion(_cq3);
@@ -3171,27 +3259,32 @@ export class AthleteView {
    * Where the wrist goes for a spiking palm to lie on the ball (and, in `_handFore` / `_handPalm`,
    * the hand's facing). The palm meets the ball behind it, on the line it leaves along, and a
    * little over the top. A ball too high for that is met lower on its back: the arm is only so long.
+   * `soft`: a tip or a roll, from under and behind it instead, a tip on the pads of the fingers.
    */
-  private palmOnBall(ball: V, aim: V, shoulder: V, out: V, over: number = CHARACTER.palmOverTop): V {
+  private palmOnBall(ball: V, aim: V, shoulder: V, out: V, over: number = CHARACTER.palmOverTop, soft?: Action['shot']): V {
     const d = this.rig.dims;
+    const on = soft === 'tip' ? d.hand * CHARACTER.softHand.pads : d.palm;
     const reach = (d.upperArm + d.foreArm) * 0.995;
-    for (let i = 0; i <= PALM_TRIES; i++) {
+    const [tries, step] = soft ? [SOFT_TRIES, 0.1] : [PALM_TRIES, 0.3];
+    for (let i = 0; i <= tries; i++) {
       // from the ball's centre out to the palm; the last try faces the ball straight from the shoulder
-      if (i < PALM_TRIES)
+      if (i < tries || soft)
         _n1
           .copy(aim)
+          .setY(soft ? 0 : aim.y)
           .normalize()
           .negate()
-          .addScaledVector(_up, over - i * 0.3)
+          .addScaledVector(_up, over - i * step)
           .normalize();
       else _n1.subVectors(shoulder, ball).normalize();
       const palmPoint = _n2.copy(ball).addScaledVector(_n1, BALL.radius + d.palmThick);
-      // the fingers lie along the arm as far as the palm's facing allows
-      _n3.subVectors(palmPoint, shoulder).normalize();
+      // the fingers lie along the arm as far as the palm's facing allows (up behind it, in a soft hit reached for ahead)
+      if (soft) _n3.copy(_up);
+      else _n3.subVectors(palmPoint, shoulder).normalize();
       _n3.addScaledVector(_n1, -_n3.dot(_n1));
       if (_n3.lengthSq() < 1e-6) _n3.copy(_up).addScaledVector(_n1, -_n1.y);
       _n3.normalize();
-      out.copy(palmPoint).addScaledVector(_n3, -d.palm);
+      out.copy(palmPoint).addScaledVector(_n3, -on);
       if (out.distanceTo(shoulder) <= reach) break;
     }
     _handFore.copy(_n3);
@@ -3199,11 +3292,125 @@ export class AthleteView {
     return out;
   }
 
+  /** a joust's hands on their way between the front of the body and a ball that turned out to be theirs, `CHARACTER.joust.up` s at the least */
+  private joustAims(act: Action | null, dt: number): void {
+    const to = act?.joust && act.open ? 1 : 0;
+    this.joustOpen = act === this.joustFor ? approach(this.joustOpen, to, dt / CHARACTER.joust.up) : to;
+    this.joustFor = act;
+  }
+
+  /**
+   * A hand of a joust, or of the blocker across from one: where its wrist goes (`out`), with `_handFore` and `_handPalm`, and
+   * how much of the way there it is (0..1). It lies on the ball the simulation holds (docs/adr/0008: nothing goes back)
+   */
+  private joustHand(act: Action, s: number, tr: number, out: V): number {
+    const J = CHARACTER.joust;
+    const a = this.athlete;
+    const form = act.joust ?? 'two';
+    if (form !== 'two' && s !== (act.other ? -a.hand : a.hand)) return 0;
+    const from = act.heldT !== undefined && act.heldT > 0 ? act.heldT : Infinity;
+    const gone = act.resolved ? tr - act.contactT : -1;
+    // (a blocker's hands are up already: they close on the ball once both have it)
+    const w = (act.joust ? smooth01((tr - act.t0) / J.up) : smooth01((tr - from) / J.up)) * (1 - smoothstep(J.off[0], J.off[1], gone));
+    if (w <= 0) return 0;
+    const held = tr >= from && gone < 0;
+    out.copy(held && a.ballPos ? a.ballPos : act.contactPoint);
+    if (!act.joust && gone < 0 && a.ballPos) out.copy(a.ballPos);
+    // how far through the push it is: the hold's length is not known, its longest is
+    const lifted = act.won === undefined;
+    const u = tr < from ? 0 : gone >= 0 ? 1 : smoothstep(J.turn[0], J.turn[1], (tr - from) / CONTACT.joust.hold[1]);
+    const to = lifted ? J.carry : form === 'swipe' && act.won ? J.sweep : act.won ? J.over : J.back;
+    const inner = -Math.sign(out.x);
+    // the way back from the net; with no ball there, from the way they face
+    this.bodyToWorld(0, 0, -1, _n3);
+    const open = smooth01(this.joustOpen);
+    const back = lerp(a.side, _n3.z, open);
+    const aside = _n3.x * open;
+    // (carried: the palm is under it from the start)
+    const k = lifted && tr >= from ? 1 : u;
+    this.bodyToWorld(form === 'two' ? s * J.out : 0, 0, 0, _n1);
+    _n1.x += form === 'swipe' && act.won ? inner * J.sweep.in * k : 0;
+    _n1.y = lerp(J.under.y, to.y, k);
+    _n1.x += aside * lerp(J.under.z, to.z, k);
+    _n1.z += back * lerp(J.under.z, to.z, k);
+    _n1.normalize();
+    // the fingers up, and ahead over the ball as the hand turns over it
+    _n3.set(0, 1, -back * J.ahead * (act.won ? u : 0));
+    _n3.addScaledVector(_n1, -_n3.dot(_n1)).normalize();
+    if (gone >= 0) {
+      const F = J.follow;
+      const go = easeOutCubic(gone / F.time);
+      if (form === 'swipe' && act.won) out.x -= inner * F.sweep * go;
+      else if (act.won || lifted)
+        out.add(
+          _n2
+            .set(0, -F.down, -back)
+            .normalize()
+            .multiplyScalar(F.won * go),
+        );
+      else out.z += back * F.lost * go;
+    }
+    const d = this.rig.dims;
+    out.addScaledVector(_n1, BALL.radius + d.palmThick).addScaledVector(_n3, -d.palm);
+    if (act.kind === 'block') {
+      _handFore.lerp(_n3, w).normalize();
+      _handPalm.lerp(_n1.negate(), w).normalize();
+    } else {
+      _handFore.copy(_n3);
+      _handPalm.copy(_n1).negate();
+    }
+    return w;
+  }
+
+  /**
+   * A hand of a blocker that hits a tip down (`BLOCK.slam`): where its wrist goes (`out`), how much of the way there it is (0..1), and
+   * `_handFore` and `_handPalm` turned that much too. Up behind the ball, over the top of it while it is on the hands, and down with it
+   */
+  private slamHand(act: Action | null, s: number, tr: number, dt: number, out: V): number {
+    const S = CHARACTER.slam;
+    const a = this.athlete;
+    const i = s < 0 ? 0 : 1;
+    if (!act?.slam) return (this.slamW[i] = 0);
+    const gone = act.resolved && !act.miss ? tr - act.contactT : -1;
+    const from = act.heldT ?? act.contactT;
+    // on its way from the moment there is a ball for this hand (it may only be tipped after the press), and there with it
+    const its = act.contactT >= 0 && !act.miss && (act.slam === 'two' || s === (act.slam === 'left' ? -1 : 1));
+    const on = this.slamW[i];
+    if (!its) this.slamW[i] = approach(on, 0, dt / S.up);
+    else if (from - tr < S.up) this.slamW[i] = lerp(on, 1, clamp01(dt / Math.max(dt, from - tr)));
+    const w = smooth01(this.slamW[i]) * (1 - smoothstep(S.off[0], S.off[1], gone));
+    if (w <= 0) return 0;
+    out.copy(act.heldT !== undefined && gone < 0 && a.ballPos ? a.ballPos : act.contactPoint);
+    const back = a.side;
+    // (a ball over the fingertips is met on its back: the arm is only so long)
+    const room = clamp01((a.rpos.y + a.standReach - out.y) / S.room);
+    const over = smooth01((tr - from + S.turn) / S.turn) * lerp(S.least, 1, room);
+    const go = gone >= 0 ? easeOutCubic(gone / S.follow.time) : 0;
+    const round = THREE.MathUtils.degToRad(lerp(lerp(S.round[0], S.round[1], over), S.round[2], go));
+    this.bodyToWorld(act.slam === 'two' ? s * S.out : 0, 0, 0, _n1);
+    _n1.y += Math.sin(round);
+    _n1.z += back * Math.cos(round);
+    _n1.normalize();
+    _n3.set(0, Math.cos(round), -back * Math.sin(round));
+    _n3.addScaledVector(_n1, -_n3.dot(_n1)).normalize();
+    if (go > 0) {
+      out.y -= S.follow.down * go;
+      out.z -= back * S.follow.over * go;
+    }
+    const d = this.rig.dims;
+    out.addScaledVector(_n1, BALL.radius + d.palmThick).addScaledVector(_n3, -d.palm);
+    // (it stops over the tape: under it would be the net)
+    out.y = Math.max(out.y, this.netTop + S.tape);
+    _handFore.lerp(_n3, w).normalize();
+    _handPalm.lerp(_n1.negate(), w).normalize();
+    return w;
+  }
+
   /** the shoulder comes up with a hand `y` m over it */
   private shrug(s: number, y: number): void {
     const clav = s < 0 ? this.rig.bones.clavL : this.rig.bones.clavR;
     clav.rotation.set(0, 0, s * clamp01((y / this.H - 0.05) / 0.25) * 0.32);
-    clav.updateMatrixWorld(true);
+    poseFrom(clav);
   }
 
   private shoulderWorld(s: number, out: V): V {
@@ -3275,7 +3482,7 @@ export class AthleteView {
     if (!its) return out;
     if (back) this.flatOut = approach(this.flatOut, 0, dt / DIVE.handsTime);
     // under the ball until it is played or down, and then along with the body
-    this.flatOn ||= played || (!!this.flight && this.flight.landT <= tr);
+    this.flatOn ||= played || !!lunge.beside || (!!this.flight && this.flight.landT <= tr);
     if (this.flatOn) this.bodyToWorld(this.flatAt.x, 0, this.flatAt.z, out).add(a.rpos);
     else {
       const at = handSpot(a.rpos, a.ryaw, a.height, u, lunge.side, lunge.ball, _flat);
@@ -4144,7 +4351,7 @@ export class AthleteView {
     this.headPitch = lerp(this.headPitch, tp, damp(10, dt));
     B.neck.rotation.set(this.headPitch * 0.4, this.headYaw * 0.4, 0, 'YXZ');
     B.head.rotation.set(this.headPitch * 0.6, this.headYaw * 0.6, 0, 'YXZ');
-    B.neck.updateMatrixWorld(true);
+    poseFrom(B.neck);
     B.head.getWorldPosition(this.headPos);
     this.eyePos.copy(this.headPos);
     this.eyePos.y += 0.046 * this.H;
@@ -4182,6 +4389,7 @@ let reachBlend = 1;
 
 /** how many lower spots on the ball a spiking palm tries before it faces the ball straight from the shoulder */
 const PALM_TRIES = 4;
+const SOFT_TRIES = 2;
 
 /**
  * A palm on the ball, in the body frame (lat towards the hand's own side, up, forward): where it
@@ -4199,7 +4407,7 @@ const HAND_ON_BALL = {
  * 20 to 27 rad/s, and slowing evenly from there through the 2.6 rad down to the hip takes 0.2 to 0.26 s.
  */
 function followTime(tip: boolean, charge: number): number {
-  return tip ? 0.22 : 0.3 - 0.05 * charge;
+  return tip ? CHARACTER.softHand.stays + CHARACTER.softHand.falls : 0.3 - 0.05 * charge;
 }
 
 function bezier(p0: V, p1: V, p2: V, t: number, out: V): V {
@@ -4246,6 +4454,7 @@ const _f1 = v3();
 const _f2 = v3();
 const _f3 = v3();
 const _g = v3();
+const _g2 = v3();
 const _h1 = v3();
 const _h2 = v3();
 const _pole = v3();
@@ -4316,5 +4525,6 @@ const _c1 = v3();
 const _c2 = v3();
 const _c3 = v3();
 const _c4 = v3();
+const _armLine = v3();
 const _pq = new THREE.Quaternion();
 const _e = new THREE.Euler();

@@ -13,6 +13,8 @@ export interface Lunge {
   ball: { x: number; z: number };
   /** where the middle of that hand is on the floor */
   at: { x: number; z: number };
+  /** the ball went down right beside the hand and came up off it (`CONTACT.pancake.beside`): the hand goes after it no more */
+  beside?: boolean;
 }
 
 type Floor = { x: number; z: number };

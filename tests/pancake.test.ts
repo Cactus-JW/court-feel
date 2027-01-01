@@ -116,7 +116,7 @@ function press(o: Press) {
         if (touch < 0 && s.touches.length) touch = drawn.length - 1;
       }
     }
-    return { me, base, dived, drawn, stood, up, touch, off, missed, ev: s.touches[0]?.ev };
+    return { me, base, dived, drawn, stood, up, touch, off, missed, ev: s.touches[0]?.ev, ball: s.sim.ball };
   };
   const { base } = play(null);
   return play({ x: base.x + Math.sin(right) * dist, z: base.z - Math.cos(right) * dist });
@@ -350,7 +350,7 @@ describe('the pancake, on the pass button pressed twice', () => {
         for (const short of [1.8, 2.2, 2.6]) {
           const now = served(seed, short).up;
           // (no hand is ever near enough, nor the ball far enough past both arms: nobody goes down on one)
-          Object.assign(CONTACT.pancake, { under: -1, past: Infinity });
+          Object.assign(CONTACT.pancake, { under: -1 });
           try {
             if (!served(seed, short).up) continue;
           } finally {
@@ -381,7 +381,7 @@ describe('the pancake, on the pass button pressed twice', () => {
         } finally {
           CONTACT.pancake.arms = keep;
         }
-        if (both.ev?.grade !== 'Good') continue;
+        if (both.ev?.grade !== 'Good' || both.ev.pancake) continue;
         dug++;
         // (from 0.2 m off the middle on, a quarter of them were pops 1.1 m up instead of digs 3 m up to the setter)
         expect(press({ dist, run, blind: true }).ev?.pancake, `${dist.toFixed(2)} m, ${run ? 'running' : 'standing'}`).toBe(false);
@@ -408,6 +408,46 @@ describe('the pancake, on the pass button pressed twice', () => {
       else expect(p.missed, dist.toFixed(2)).toBeGreaterThan(P.under - 0.02);
     }
     expect(press({ dist: 3.3, blind: true }).ev).toBeUndefined();
+  });
+
+  it(
+    'a dive at a ball nobody gets to is on one hand, wherever it comes down: both arms only go to one they reach',
+    { timeout: 30_000 },
+    () => {
+      let gone = 0;
+      for (const run of [false, true])
+        for (const assist of [0, ASSIST.aim])
+          for (const before of [0.15, 0.3, 0.42, 0.6])
+            for (const right of [0, 0.5, -0.9])
+              for (const dist of [1.2, 2.4, 3.4, 4.6, 5.8]) {
+                const p = press({ dist, right, run, assist, before, blind: true });
+                if (!p.dived || p.ev) continue;
+                gone++;
+                expect(p.me.lunge, JSON.stringify({ dist, right, run, assist, before })).not.toBe(null);
+              }
+      expect(gone).toBeGreaterThan(50);
+    },
+  );
+
+  it('one that drops just beside the hand is on the floor, and comes up off it all the same: the point is lost, by that much', () => {
+    const P = CONTACT.pancake;
+    const up = (h: number) => Math.sqrt(2 * BALL.gravity * h);
+    let near = 0;
+    let far = 0;
+    for (let dist = 2.4; dist < 4; dist += 0.03) {
+      const p = press({ dist, blind: true });
+      if (p.ev || !p.me.lunge) continue;
+      expect(p.ball.dead, dist.toFixed(2)).toBe(true);
+      expect(p.ball.lastTouch?.side, dist.toFixed(2)).toBe(-1);
+      const v = p.ball.vel;
+      if (p.missed < P.beside.off - 0.05) {
+        near++;
+        expect(v.y, dist.toFixed(2)).toBeGreaterThan(up(P.up[0]) - 0.2);
+        expect(v.y, dist.toFixed(2)).toBeLessThan(up(P.up[1]) + 0.2);
+      } else if (p.missed > P.beside.off + 0.05) far++;
+    }
+    expect(near).toBeGreaterThan(3);
+    expect(far).toBeGreaterThan(3);
   });
 
   it('with no aim assist nothing is turned, held back or measured for you: only a ball right at the end of the lunge is saved', () => {
@@ -461,6 +501,29 @@ describe('the pancake, by the AI', () => {
       expect(s.up).toBeGreaterThan(CONTACT.pancake.up[0] * 0.8);
       expect(s.up).toBeLessThan(2);
     }
+  });
+
+  it('one it cannot get to on both arms is gone for on one hand too, saved or not', { timeout: 30_000 }, () => {
+    let lost = 0;
+    for (const slot of SLOTS)
+      for (const x of [-1.5, 0, 1.5])
+        for (const [z, time] of [2.5, 3, 3.5, 4, 4.5].flatMap((z) => [0.6, 0.7, 0.8].map((t) => [z, t]))) {
+          const s = scene({ seed: 5 });
+          const team = s.team(1, {});
+          s.team(-1, {});
+          s.place(team, 'defense');
+          const a: Athlete = team.players.get(slot)!;
+          const to = { x: a.pos.x + x, y: BALL.radius, z: a.pos.z - z };
+          if (to.z < 1) continue;
+          s.send({ from: { x: a.pos.x, y: 3.2, z: -1 }, to, time }, { athlete: null, kind: 'tip', side: -1 });
+          s.run(1.8, () => s.touches.length > 0 || s.sim.ball.dead);
+          if (s.touches.length) continue;
+          for (const d of s.sim.athletes.filter((q) => q.state === 'dive')) {
+            lost++;
+            expect(d.lunge, `${slot} ${x} ${z} ${time}`).not.toBe(null);
+          }
+        }
+    expect(lost).toBeGreaterThan(5);
   });
 
   it('its hands come out of the run and go down flat without flipping over either', () => {
