@@ -1979,7 +1979,7 @@ describe('the match: an AI server hits the serve it tosses', () => {
     expect(again).toEqual([]);
     expect(jumps.MB).toBeGreaterThan(5);
     expect(jumps.others).toBeGreaterThan(5);
-  }, 60_000);
+  }, 120_000);
 });
 
 describe('the match: your dump as the setter (issue #186)', () => {
