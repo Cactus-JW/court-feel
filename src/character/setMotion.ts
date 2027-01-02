@@ -195,6 +195,12 @@ export function setDrive(t: number, long: number): number {
   return 1 - (1 - D.share) * Math.exp((-leaves * (t - dwell)) / (1 - D.share));
 }
 
+/**
+ * How far (m) the hips have sunk `t` s after the feet land at `speed` m/s: the legs as a spring, `stiff` (1/s), that takes the fall and has
+ * just the damping not to bounce. It starts at the speed of the fall, is deepest 1 / `stiff` s later, and is up again in its own time
+ */
+export const sink = (speed: number, t: number, stiff: number): number => speed * t * Math.exp(-stiff * t);
+
 /** 0..1 how far the arms have come down `t` s after they were let go: a spring damped just so much that it does not swing back */
 export function setFall(t: number): number {
   const { fall, fallEnds } = CHARACTER.set;

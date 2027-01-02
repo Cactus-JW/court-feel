@@ -118,6 +118,10 @@ describe('a set is one movement', () => {
         const down = frames.find((f) => f.t > 0.1 && f.ankleL.y < floor + 0.03)!;
         // (they never bob up again as the feet land)
         for (const f of between(frames, 0.14, 0.7)) expect(rate(frames, f.t, up), `t ${f.t.toFixed(2)}`).toBeLessThan(0.3);
+        // the hips go on down no faster than they were falling, and slow to a stop
+        const fell = -rate(frames, down.t - 0.02, (f) => f.hips.y);
+        for (const f of between(frames, down.t - 0.02, 0.9))
+          expect(-rate(frames, f.t, (x) => x.hips.y), `t ${f.t.toFixed(2)}`).toBeLessThan(fell + 0.5);
         // (standing, the hips are 0.55 of the height up; landed, well under that)
         const low = Math.min(...between(frames, down.t, down.t + 0.25).map((f) => f.hips.y));
         expect(low).toBeLessThan(0.55 * 1.87 - 0.08);

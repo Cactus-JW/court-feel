@@ -48,6 +48,7 @@ import {
   newSetStyle,
   setAfter,
   setFall,
+  sink,
   setDriveBefore,
   setGive,
   setPush,
@@ -350,6 +351,8 @@ export class AthleteView {
   private footWas = [new THREE.Vector3(), new THREE.Vector3()] as const;
   /** how far (rad) each elbow is round from where the set has it, for the forearm and the wrist to be within their range (`swivel`) */
   private readonly swung: [number, number] = [0, 0];
+  /** where each hand would hang without the set, from its shoulder (body) */
+  private readonly hangs = [new THREE.Vector3(), new THREE.Vector3()] as const;
   /** how each hand sat on its forearm as the ball turned in a set (until then: as it does) */
   private readonly sat: [ArmTwist, ArmTwist] = [
     { turn: 0, back: 0, side: 0 },
@@ -1280,6 +1283,11 @@ export class AthleteView {
         chestZ += V.tilt * sty.tilt * k;
       }
       bodyRate = sm.released && sm.after.push < 1 ? S.bodyRate[1] : S.bodyRate[0];
+      if (jumped) {
+        // (the knees take the fall: the hips go on down as fast as they came and slow to a stop, and come up again)
+        drop = S.land.stand * H + sink(a.landImpact, tSinceLand, S.land.stiff);
+        bodyRate = S.land.rate;
+      }
     }
     // the right foot steps ahead to set (a new step only well before the ball arrives: nobody steps on the touch)
     const ready = !sm.on && this.readySet > 0 && this.setLeft < Infinity;
@@ -2738,6 +2746,9 @@ export class AthleteView {
         // a hand set (issue #132): the window, the ball into the hands, the push, the arms down again
         const held = this.taking && ikWorld ? ikBlend : 0;
         if (held > 0) _was.copy(ikWorld!);
+        // (where the arms are on their way to as they come down goes over from one way of hanging to another, off the floor or on it, as arms do)
+        if (this.sm.released) w.copy(this.hangs[i].lerp(w, damp(CHARACTER.set.hangs, dt)));
+        else this.hangs[i].copy(w);
         this.setArm(i, s, w, pole, shape);
         ikWorld = _g.copy(_setOut.at);
         ikBlend = _setOut.ik;

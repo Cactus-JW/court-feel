@@ -790,6 +790,8 @@ export const CHARACTER = {
      */
     fall: 5.7,
     fallEnds: 0.82,
+    /** ...and where they hang changes at this rate (1/s): in the air, landing, standing */
+    hangs: 10,
     /**
      * Before that the arms stay up `hold` (s, each set somewhere in the range). The set is over for the body `tail` (s) after the
      * touch (longer than the slowest push, hold and fall together). A set from the floor (`floor`) hardly holds them at all: its hands
@@ -843,6 +845,12 @@ export const CHARACTER = {
     heelRate: 25,
     /** down from a jump set the body is the landing's, all of it `landed` s after the feet are on the floor. By eye */
     landed: 0.08,
+    /**
+     * ...and the knees take it: the legs are a damped spring, `stiff` (1/s), that the fall runs into at its own speed (`sink`, setMotion.ts). Off a
+     * 0.35 m jump set, 2.6 m/s, the hips sink 15 cm and are lowest 0.16 s after the feet are down, from `stand` (body heights) under
+     * standing; `rate` (1/s) is how close the drawn body keeps to it. (They dropped the 16 cm in two hundredths of a second.)
+     */
+    land: { stiff: 6.3, stand: 0.035, rate: 70 },
     /**
      * The trunk: upright in the window, the chest up (`chest`, rad, back); on the push it leans `lean`
      * (rad) towards a long front set and the hips go `shift` (body heights) that way; a back set arches,
