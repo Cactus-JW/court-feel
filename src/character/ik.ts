@@ -86,6 +86,29 @@ export function twoBoneIK(
   return over;
 }
 
+const _u = new THREE.Vector3();
+const _f = new THREE.Vector3();
+const _hinge = new THREE.Vector3();
+const _e = new THREE.Vector3();
+/**
+ * An elbow is a hinge: the bone above it turns about itself until the plane the arm bends in is the one its elbow bends in, and the
+ * bone below only folds. `upper` and `lower` are where `twoBoneIK` put them and stay there; `pole` is the way the elbow points (the
+ * back of the arm, +z of both bones at rest). Without it each bone took the shortest way round from hanging down, and an arm up over
+ * the head folded across its elbow.
+ */
+export function hingeElbow(upper: THREE.Bone, lower: THREE.Bone, endOffset: THREE.Vector3, pole: THREE.Vector3): void {
+  upper.getWorldPosition(_s);
+  lower.getWorldPosition(_e);
+  _u.subVectors(_e, _s).normalize();
+  _f.copy(endOffset).applyMatrix4(lower.matrixWorld).sub(_e).normalize();
+  // (the axis of the hinge: square to the arm's line and to the way the elbow points)
+  _hinge.crossVectors(pole, _u);
+  if (_hinge.lengthSq() < 1e-8) return;
+  _hinge.normalize();
+  orientBone(upper, _u, _hinge);
+  orientBone(lower, _f, _hinge);
+}
+
 /**
  * How far a limb of length `max` goes for something `d` away: all of the way up to `soft` of its length, then less and less of
  * the rest, so it never locks. (In the last centimetre before it is straight, the joint in its middle moves ten times as far.)

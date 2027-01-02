@@ -122,6 +122,7 @@ export function setPush(fwd: number, speed: number, style: SetStyle, out: SetPus
   out.back = smoothstep(0.05, 0.5, -fwd);
   out.long = clamp01((speed - S.slow) / (S.fast - S.slow));
   out.reach = lerp(S.reach[0], S.reach[1], out.long) * (1 + CHARACTER.set.vary.reach * style.reach);
+  if ('backReach' in S) out.reach *= lerp(1, S.backReach, out.back);
   out.time = lerp(S.push[0], S.push[1], out.long);
   return out;
 }

@@ -487,10 +487,10 @@ export const CHARACTER = {
     onBall: { knuckle: 0.59, mid: 0.25, spread: 0.2, cup: 0.11, thumbOut: 0.5, thumbCurl: 0.3 },
     passFist: { knuckle: 1.5, mid: 1.9, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.1 },
     passWrap: { knuckle: 1.05, mid: 1.03, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.3 },
-    set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
+    set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.94, thumbCurl: 1.04 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
-    release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
-    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0.2 },
+    release: { knuckle: 0.14, mid: 0.24, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
+    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0.6 },
     serve: { knuckle: 0.02, mid: 0.06, spread: 0.55, cup: 0, thumbOut: 0.9, thumbCurl: 0 },
     serveBall: { knuckle: 0.32, mid: 0.16, spread: 0.55, cup: 0.06, thumbOut: 0.9, thumbCurl: 0.1 },
     /**
@@ -521,12 +521,31 @@ export const CHARACTER = {
    * 10 to 20 Hz after a heel strike, drawn at the low end so that it can be seen at 60 pictures a second.
    */
   muscle: {
-    out: { biceps: 0.0034, triceps: 0.0026, quads: 0.0032, calf: 0.0036 },
+    out: { biceps: 0.0034, triceps: 0.0026, quads: 0.0032, calf: 0.0036, elbow: 0.0044 },
+    elbow: [0.35, 1.7],
     biceps: [0.4, 2],
     triceps: [0.15, 1.1, 2],
     quads: [0.25, 1.5],
     calf: [0.1, 0.8],
     shake: { per: 0.22, hz: 10, damp: 0.16 },
+  },
+  /**
+   * What a forearm and a wrist do (rad), for a setter's elbows to go where they can (src/character/swivel.ts). `turn`: the forearm from
+   * all the way palm up to all the way palm down (supinated 80 to 104 degrees, pronated 75 to 85: goniometry of healthy adults,
+   * PMC6555111); `back`: the wrist from bent over to bent
+   * back (70 degrees on its own, 77 here with a ball pushing it); `side`: from the thumb's side to the little finger's (26 to 29 degrees, 39: PMC6535937). Within them an elbow goes
+   * where the movement has it: round to somewhere else costs it `style`, and somewhere else than a frame ago `steady`, against the
+   * square of how far out of range a joint is, and at `stop` a forearm turns no further. It is looked for up to `most` either way, in `looks` steps
+   */
+  armRange: {
+    turn: [-1.6, 1.4] as const,
+    back: [-1.2, 1.42] as const,
+    side: [-0.45, 0.65] as const,
+    stop: [-1.8, 1.53] as const,
+    style: 0.012,
+    steady: 0.06,
+    most: 1.3,
+    looks: 8,
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
   reachTilt: 0.36,
@@ -652,8 +671,6 @@ export const CHARACTER = {
      * fingers of the two crossed in front of the mouth. In a dump the hand that plays it starts up `reach` (s) before the ball.
      */
     ready: { from: 0.75, by: 0.3, rate: 7, open: 9, reach: 0.22 },
-    /** how much of a hand's turn about the arm is the forearm's (the two bones in it cross: pronation), the rest the wrist's. By eye */
-    pronate: 0.75,
     /**
      * Where the palms sit on the ball, in the body frame (out towards the hand's own side, up, forward)
      * from the ball's centre, and the way the fingers lie (`fingers`, laid flat on the ball from there):
@@ -698,7 +715,7 @@ export const CHARACTER = {
      * turned `inward` (of a palm's facing) towards each other, never away: the hands turned away from
      * each other is "a common mistake" (Volleyball Canada). Not a flick over: that is a lift.
      */
-    wrist: { backFace: 0.2, inward: 0.3, max: [0.88, 1.12] as const, quick: 1.06 },
+    wrist: { backFace: 0.5, inward: 0.3, max: [0.88, 1.12] as const, quick: 1.06 },
     /**
      * The give: the hands meet the ball `give` (m) above where it is touched and come down with it over
      * the last `giveLead` (s), loading it (the palm's `load`, above). A real touch lasts a few
@@ -740,7 +757,13 @@ export const CHARACTER = {
     push: [0.05, 0.12] as const,
     slow: 4.5,
     fast: 8,
-    backUp: 0.75,
+    backUp: 0.8,
+    /** ...the fingers over after the ball, back and a little in (out, up, ahead) */
+    backFingers: [-0.35, 0.4, -1] as const,
+    /** ...and the palms turned this much more towards each other (share of `wrist.inward`): side by side over the head they would face away */
+    backInward: 0.4,
+    /** ...and go this much further than a front set's: on film the shoulders turn 83 degrees in a back set, 62 in a front one (Ridgway and Wilkerson 1986, table 2) */
+    backReach: 1.34,
     /**
      * ...the elbows ahead of them, not out to the sides: on film the forearms go from 62 degrees up, the way the ball is to come off a front set, to
      * 80 at the touch and 93 as it leaves, over upper arms that still point 23 degrees ahead (Ridgway and Wilkerson 1986, table 1). The way
@@ -920,7 +943,7 @@ export const CHARACTER = {
       high: 0.06,
       spread: 0.5,
       wrist: 0.15,
-      lag: 0.003,
+      lag: 0.002,
       rise: 0.4,
       lean: 0.35,
       reach: 0.12,
@@ -1160,8 +1183,6 @@ export const CHARACTER = {
     shoulders: { round: 0.3, far: 0.16, back: 0.55, ahead: 0.3, rate: 25 },
     /** the elbows bend away from the platform's face, and this much out to their own side: the crooks of the arms face up, both arms nearly straight */
     elbowsOut: 0.3,
-    /** the share of a palm's turn that the forearm takes, along its length (the bones of a real one cross); the rest is at the wrist */
-    forearm: 0.6,
     /**
      * The hit. What pushes the arms is the ball's change of momentum (0.27 kg times the change of its
      * velocity): about 4 N s for a free ball, 6 a float, 8 a jump serve, 9.5 a hard spike (`full`). A
@@ -1278,11 +1299,11 @@ export const CHARACTER = {
     clasp: {
       time: 0.12,
       gap: 0.0344,
-      ahead: 0.012,
+      ahead: 0.0128,
       thumbsDown: 0.2,
       reach: 0.99,
-      fistThumb: { in: 0.45, rise: 0.6 },
-      wrapThumb: { in: 0.7, rise: 0.78 },
+      fistThumb: { in: 0.55, rise: 0.76 },
+      wrapThumb: { in: 0.55, rise: 0.95 },
     },
   },
   /**

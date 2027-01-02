@@ -54,7 +54,8 @@ describe('a set is one movement', () => {
         for (const f of between(frames, 0, 0.025)) {
           // (the nearest fingertip of each hand; one hand may be a hair behind the other)
           const gap = (side: Side) => Math.min(...Object.values(f[`tips${side}`]).map((p) => p.distanceTo(f.ball))) - BALL.radius;
-          expect((gap('L') + gap('R')) / 2, `t ${f.t.toFixed(3)}`).toBeLessThan(0.045);
+          // (a back set's hands have to turn right over after it)
+          expect((gap('L') + gap('R')) / 2, `t ${f.t.toFixed(3)}`).toBeLessThan(out === OUT.back ? 0.07 : 0.045);
         }
         const speed = (t: number) => mid(at(frames, t + 0.005)).distanceTo(mid(at(frames, t - 0.005))) / 0.01;
         const fastest = Array.from({ length: 30 }, (_, i) => i * 0.005).reduce((b, t) => (speed(t) > speed(b) ? t : b));
