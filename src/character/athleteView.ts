@@ -40,7 +40,7 @@ import { HitMotion } from './hitMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { duckPose } from './duckMotion';
 import { armTwist, handOn, inRange, swivel, type ArmTwist } from './swivel';
-import { orientBone, setWorldQuat, softReach, hingeElbow, twoBoneIK } from './ik';
+import { orientBone, setWorldQuat, softReach, armIK, twoBoneIK } from './ik';
 import { poseFrom } from './joint';
 import { armUnderBall, knock, PassMotion, platformReach } from './passMotion';
 import { buildRig, type BodyLook, type BoneName, type Kit, type Rig } from './rig';
@@ -3068,8 +3068,7 @@ export class AthleteView {
         this.swung[i] = approach(this.swung[i], off * faces, CHARACTER.limbs.elbow * dt);
         _pole.applyAxisAngle(_c1.subVectors(target, shoulder).normalize(), this.swung[i]);
       } else this.swung[i] = 0;
-      twoBoneIK(upper, lower, hand.position, target, _pole);
-      hingeElbow(upper, lower, hand.position, _pole);
+      armIK(upper, lower, hand.position, target, _pole);
       if (this.firstBall && !this.sm.released)
         hand.getWorldPosition(this.late[i]).sub(this.setPalm0[i]).addScaledVector(this.setFore0[i], this.rig.dims.palm);
       this.worldToBody(lower.getWorldPosition(_c1).sub(this.shoulderWorld(s, _c2)), this.elbowTo[i]);

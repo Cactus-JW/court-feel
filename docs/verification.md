@@ -263,7 +263,10 @@ Ask these in order and stop at the first yes.
   (`tests/fingers.test.ts`). And the movement between those two moments
   (`tests/setFlow.test.ts`): the hands are on their way up all the while the
   ball comes down, go with it, and come down at the pace of arms let go of, the
-  same at 30 pictures a second as at 240. What they cannot tell: whether it
+  same at 30 pictures a second as at 240. And the arms are human
+  (`tests/swivel.test.ts`): an elbow is a hinge, a palm turns with the whole
+  forearm, and through any set each joint stays within the range goniometry
+  gives it. What they cannot tell: whether it
   looks like one movement to a person who sets.
 - **A planned run-up is the one the body will run** (`tests/runUpPlan.test.ts`).
   The plan stands through the wait before the run once and shares it among the

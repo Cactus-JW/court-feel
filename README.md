@@ -1513,7 +1513,8 @@ contact rules do not know it is there.
   chin, open and a ball apart, and keep going up into the ball as it comes down, the
   wrists bending back as they near it. It sinks into the fingers, and legs, arms and then
   wrists go through it in one movement. Then the arms fold at the elbows and come down:
-  nothing is held, nothing is dropped. A set to the side (a bic, a ball set off-axis) turns the
+  nothing is held, nothing is dropped. Off a jump set the knees take the landing. A dump is
+  hidden in one: both hands are up at the ball until it goes. A set to the side (a bic, a ball set off-axis) turns the
   hips, the shoulders and the feet after it, the near shoulder down; one behind and off
   the net turns the back to the target. Yours turns all through the load; an AI setter
   picks on the touch, so until then its body gives nothing away. Off the net the legs go

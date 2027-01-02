@@ -33,7 +33,7 @@ const _hz = new THREE.Vector3();
  * `fore` and the palm facing `palm`.
  */
 export function armTwist(s: number, u: V, f: V, pole: V, fore: V, palm: V, out: ArmTwist): ArmTwist {
-  // the forearm's own frame, as `hingeElbow` has it: x its hinge, y back up it; and the hand's, as `orientBone` has it
+  // the forearm's own frame, as `armIK` has it: x its hinge, y back up it; and the hand's, as `orientBone` has it
   _hinge.crossVectors(pole, u).normalize();
   _lz.crossVectors(f, _hinge);
   _hy.copy(fore).negate();
@@ -91,6 +91,8 @@ export function swivel(s: number, shoulder: V, wrist: V, a: number, b: number, p
       .divideScalar(b);
     return costOf(off, last, armTwist(s, _u, _f, _pole, fore, palm, _t));
   };
+  // (most arms are well within it where they are)
+  if (Math.abs(last) < 1e-3 && at(0) < 1e-6) return 0;
   let best = 0;
   let least = Infinity;
   for (let k = -R.looks; k <= R.looks; k++) {
