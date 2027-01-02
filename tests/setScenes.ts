@@ -32,6 +32,8 @@ export const OUT = {
   bic: new THREE.Vector3(-1.64, 5.5, 1.93),
   /** a back bic: just behind the setter's back and off the net */
   backBic: new THREE.Vector3(0.89, 5.5, 1.93),
+  /** a dump: over the net beside the setter, flat */
+  dump: new THREE.Vector3(-0.8, 1.2, -4.2),
   /** a D ball: behind, and off the net, to the back-row opposite */
   d: new THREE.Vector3(2.6, 6, 1.7),
 };
@@ -97,7 +99,7 @@ export interface SetOpts {
   /** a second set started this long (s) after the touch, while the first one's arms are still coming down */
   again?: number;
   /** a one-hand set (a ball over the net): the net hand meets it above the net shoulder, a push in front or a flick back */
-  oneHand?: 'front' | 'back';
+  oneHand?: 'front' | 'back' | 'dump';
   /** the setter sees the pass coming from far off (as in the game: `AthleteView.flight`), so the body gets ready for it. The pass is watched for 1.2 s */
   sees?: boolean;
   /** a jump set: met at the top of the hop the game plans for it */
@@ -132,13 +134,14 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   const f = dirFromYaw(a.yaw);
   const r = rightFromYaw(a.yaw);
   // (one hand: up beside the net shoulder, the right one facing the left pin)
-  const zone = opts.oneHand
-    ? new THREE.Vector3(
-        a.pos.x + r.x * ONE_HAND.side + f.x * ONE_HAND.fwd,
-        a.height * ONE_HAND.up,
-        a.pos.z + r.z * ONE_HAND.side + f.z * ONE_HAND.fwd,
-      )
-    : new THREE.Vector3(a.pos.x + f.x * HANDS_FWD, a.height + HANDS_UP, a.pos.z + f.z * HANDS_FWD);
+  const zone =
+    opts.oneHand && opts.oneHand !== 'dump'
+      ? new THREE.Vector3(
+          a.pos.x + r.x * ONE_HAND.side + f.x * ONE_HAND.fwd,
+          a.height * ONE_HAND.up,
+          a.pos.z + r.z * ONE_HAND.side + f.z * ONE_HAND.fwd,
+        )
+      : new THREE.Vector3(a.pos.x + f.x * HANDS_FWD, a.height + HANDS_UP, a.pos.z + f.z * HANDS_FWD);
   v.setZone = zone;
   // (a jump set: the hop the game plans, so that the ball is met at the top of it)
   const hop = opts.jump ? setHop(a, 0) : null;

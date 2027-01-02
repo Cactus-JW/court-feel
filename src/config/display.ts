@@ -796,7 +796,7 @@ export const CHARACTER = {
      * stayed up with the palms open after the ball, held like a pose (MatusGib, 2026-12-05: the palms stay "flared out for an
      * extended period"), and on film they are on their way down at once.
      */
-    hold: [0.02, 0.24] as const,
+    hold: [0, 0.1] as const,
     floor: { hold: [0, 0.04] as const },
     tail: 1.1,
     /**
@@ -978,8 +978,8 @@ export const CHARACTER = {
    * (the left, for a setter facing the left pin): `palm.dump` is behind the ball on the court side
    * and over it, to push it across and down, the fingers up and towards the net (`dumpFingers`).
    * No lean. It is pushed, not let go of: the hand goes `dump.reach` m on after the ball and the wrist goes `over` the top of it, the
-   * palm down to their floor; the other arm, up with it until then (it looked like a set), drops in front of the chest
-   * (`dump.free`). The same arm and hand shape as the one-hand set; the angles by eye.
+   * palm down to their floor; the other hand is up `beside` (m) the ball, as for a set, until it has gone, and then drops in front of the
+   * chest (`dump.free`). The same arm and hand shape as the one-hand set; the angles by eye.
    */
   oneHand: {
     window: [0.04, 0.45, 0.02] as const,
@@ -988,7 +988,7 @@ export const CHARACTER = {
     dumpFingers: [-0.5, 0.85, 0.1] as const,
     free: { out: 0.28, up: -0.03, fwd: 0.08 },
     lean: 0.22,
-    dump: { reach: 0.17, over: 0.9, free: { out: 0.09, up: -0.05, fwd: 0.19 } },
+    dump: { reach: 0.17, over: 0.9, beside: [0.04, -0.02, 0.01] as const, free: { out: 0.09, up: -0.05, fwd: 0.19 } },
   },
   /**
    * A forearm pass, as the body shows it (src/character/passMotion.ts, issue #193). Cosmetic only

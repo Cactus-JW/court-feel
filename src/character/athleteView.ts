@@ -47,6 +47,7 @@ import { buildRig, type BodyLook, type BoneName, type Kit, type Rig } from './ri
 import {
   newSetStyle,
   setAfter,
+  setFall,
   setDriveBefore,
   setGive,
   setPush,
@@ -4484,6 +4485,45 @@ export class AthleteView {
   }
 
   /**
+   * The hand that does not play a dump is up beside the ball as for any set, and comes down once the ball has gone: a dump is hidden to
+   * the last ("go up with two hands"). It dropped in front of the chest at the press, all the while the ball loaded. `freeArm` has said
+   * where it comes down to (`_setOut`, `_handFore`, `_handPalm`).
+   */
+  private sellSet(i: number, s: number, pole: V, shape: HandShape): void {
+    const sm = this.sm;
+    const o = _setOut;
+    const ball = this.athlete.ballPos;
+    this.key('setPrep', _s3, _sPole);
+    if (!sm.released) {
+      const D = CHARACTER.oneHand.dump.beside;
+      const C = _s2.copy(sm.absorbing && ball ? ball : sm.arriving ? sm.arrive : this.setWin);
+      C.add(this.handsToWorld(s * D[0], D[1], D[2], _s7));
+      this.placePalm(i, s, C, 0);
+      o.at.copy(this.setPalm0[i]).addScaledVector(this.setFore0[i], -this.rig.dims.palm);
+      o.ik = o.hand = sm.prep;
+      _handFore.copy(this.setFore0[i]);
+      _handPalm.copy(this.setFace0[i]);
+      pole.lerp(_sPole, sm.prep);
+      mixShape(shape, SH.window, sm.prep);
+      return;
+    }
+    if (!this.setPlaced[i]) return;
+    const down = setFall(sm.ts);
+    // (from where it was, with the body as that comes down)
+    _s2
+      .copy(this.setPalm0[i])
+      .addScaledVector(this.setFore0[i], -this.rig.dims.palm)
+      .add(this.shoulderWorld(s, _s7))
+      .sub(this.setShoulder0[i]);
+    o.at.lerp(_s2, 1 - down);
+    o.ik = 1 - smoothstep(CHARACTER.set.letGo.ik, 1, down);
+    o.hand = lerp(1, o.hand, down);
+    turnHand(this.setFore0[i], this.setFace0[i], _s5.copy(_handFore), _s6.copy(_handPalm), down);
+    pole.lerp(_sPole, 1 - down);
+    mixShape(shape, SH.window, 1 - Math.min(1, down * CHARACTER.set.letGo.fingers));
+  }
+
+  /**
    * One arm in a hand set: the hand shaped round the ball in the window, onto it where it arrives and
    * down with it, then out along the way it went, held, and down again, the elbow bending first.
    * `w`/`pole` come in as the arm's own pose (standing, running) and go out as the set's base. The
@@ -4507,6 +4547,7 @@ export class AthleteView {
     if (one && s !== this.oneSide(one)) {
       this.setFree[i] = true;
       this.freeArm(s, shape);
+      if (one === 'dump') this.sellSet(i, s, pole, shape);
       return;
     }
     this.key('setPrep', _s3, _sPole);

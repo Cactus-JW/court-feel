@@ -124,6 +124,25 @@ describe('a set is one movement', () => {
       }
   });
 
+  it('a dump is a set until it goes: both hands are up at the ball, and the one that does not play it comes down after it', () => {
+    // ("The setter should hide the tip: going up with two hands and making it appear like they are going to set the ball", Active.com, "Setter
+    // dump as offensive threat"; "disguise your intent ... sell the set before finishing", IMG Academy's setter dump drill)
+    for (const frames of sets(OUT.dump, { jump: true, oneHand: 'dump', absorb: true })) {
+      for (const f of between(frames, -0.14, 0)) {
+        // (the left hand dumps, the one away from the net)
+        for (const side of ['L', 'R'] as const) expect(f[`wrist${side}`].y, `${side} t ${f.t.toFixed(2)}`).toBeGreaterThan(f.eye.y + 0.1);
+        expect(f.wristR.distanceTo(f.ball)).toBeLessThan(0.3);
+      }
+      const after = at(frames, 0.4);
+      expect(after.wristR.y).toBeLessThan(after.shoulderR.y + 0.1);
+      for (const f of between(frames, 0, 0.6))
+        expect(
+          rate(frames, f.t, (x) => x.wristR.y),
+          `t ${f.t.toFixed(2)}`,
+        ).toBeGreaterThan(-4.5);
+    }
+  });
+
   it('it is the same set however many pictures a second it is drawn at', () => {
     for (const fps of [30, 60, 120]) {
       const [slow, fast] = [fps, 240].map((n) => runSet({ out: OUT.front, id: 3, sees: true, fps: n }).frames);
