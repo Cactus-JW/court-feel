@@ -842,6 +842,8 @@ export const CHARACTER = {
      */
     legsSlow: 1.3,
     heelHips: 0.9,
+    /** the legs go this near to straight as a long set lifts the heels (`limbs.knee` for any other leg): on film the knees are at 170 degrees as a high ball outside leaves */
+    knee: 0.992,
     heelRate: 25,
     /** down from a jump set the body is the landing's, all of it `landed` s after the feet are on the floor. By eye */
     landed: 0.08,

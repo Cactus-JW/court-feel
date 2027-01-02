@@ -325,6 +325,10 @@ export class AthleteView {
   /** a first ball there before the hands were quite up: how far off each still was (m) and how far turned to it, 0..1 */
   private late: [V, V] = [v3(), v3()];
   private lateHand: [number, number] = [1, 1];
+  /** 0..1 how far the legs are into the push of a long set */
+  private get pushes(): number {
+    return smooth01(this.setLift / (CHARACTER.set.heel * this.H));
+  }
   /** the heels up off the floor on a long set (m), the hips forward under a push (m), the right foot ahead (0..1) */
   private setLift = 0;
   private setHipsFwd = 0;
@@ -1893,7 +1897,7 @@ export class AthleteView {
           turnFoot(f, d, way, dt);
           // (running down to a low ball the steps are short: a foot trails no further than `trail` body heights behind the hips)
           const trails = toPass && moving && !sided && Math.hypot(f.plant.x - hip.x, f.plant.z - hip.z) > CHARACTER.pass.step.trail * H;
-          if ((!rollToReach(f, d, hip, dt) || trails) && !stays) {
+          if ((!rollToReach(f, d, hip, dt, lerp(CHARACTER.footing.soft, CHARACTER.set.knee, this.pushes)) || trails) && !stays) {
             // the body has gone on too far for this foot: it goes after it (in a pass it is pulled along, below)
             startStep(f);
             f.dur = F.late;
@@ -1998,7 +2002,7 @@ export class AthleteView {
             softReach(
               ankle.length(),
               shin.position.length() + foot.position.length(),
-              st === 'dive' || (st === 'air' && this.steps.mine) ? 1 : CHARACTER.limbs.knee,
+              st === 'dive' || (st === 'air' && this.steps.mine) ? 1 : lerp(CHARACTER.limbs.knee, CHARACTER.set.knee, this.pushes),
             ),
           )
           .add(hip);
